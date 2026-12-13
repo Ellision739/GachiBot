@@ -1,9 +1,9 @@
 from contextlib import asynccontextmanager
 
-from sqlalchemy import text
+from sqlalchemy import text, select, func
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from database.models import Chat, User
+from database.models import Chat, User, Report
 
 
 class Repository:
@@ -50,3 +50,45 @@ class Repository:
                 session.add(chat)
             chat.is_silent = not chat.is_silent
             return chat.is_silent
+
+    async def lookup(self, model, key):
+        async with self.sessions() as session:
+            return await session.get(model, key)
+
+    async def observe_chat(self, cid, title, active=True):
+        chat = await self.lookup(Chat, cid)
+        if chat and chat.title == title and chat.active == active:
+            return chat
+        async with self.write() as session:
+            chat = await session.get(Chat, cid)
+            if chat is None:
+                chat = Chat(id=cid, is_silent=False)
+                session.add(chat)
+            chat.title, chat.active = title, active
+            return chat
+
+    async def toggle_triggers(self, cid):
+        async with self.write() as session:
+            chat = await session.get(Chat, cid)
+            chat.triggers = not chat.triggers
+
+    async def page(self, query, page, size=6):
+        async with self.sessions() as session:
+            rows = (await session.scalars(query.offset(page * size).limit(size + 1))).all()
+            return rows[:size], len(rows) > size
+
+    async def counts(self):
+        async with self.sessions() as session:
+            return (
+                await session.execute(
+                    select(
+                        select(func.count()).select_from(Chat).where(Chat.active).scalar_subquery(),
+                        select(func.count()).select_from(User).scalar_subquery(),
+                        select(func.count()).select_from(Report).scalar_subquery(),
+                    )
+                )
+            ).one()
+
+    async def report(self, uid, body):
+        async with self.write() as session:
+            session.add(Report(author_id=uid, body=body))

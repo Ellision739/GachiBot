@@ -2,9 +2,13 @@ import logging
 from pathlib import Path
 
 from aiogram import BaseMiddleware
+from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message, FSInputFile
 
+from config import config
+from handlers.dialog import relay
+from handlers.panel import private_message
 from strings.commands import GachiCommands as Cmd
 
 logger = logging.getLogger(__name__)
@@ -15,8 +19,24 @@ class GachiMiddleware(BaseMiddleware):
         if not event.from_user:
             return
         repo = data["repo"]
-        if await repo.silent(event.chat.id) and (event.text or "").strip().lower() != Cmd.MUTE:
-            return
+        if (
+            event.chat.type == ChatType.PRIVATE
+            and event.from_user.id == event.chat.id == config.admin_id
+        ):
+            if await private_message(event, data["panel"], repo):
+                return
+        if event.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            if event.migrate_to_chat_id or (
+                event.left_chat_member and event.left_chat_member.id == event.bot.id
+            ):
+                await repo.observe_chat(event.chat.id, event.chat.title, False)
+                await data["panel"].disconnect(event.chat.id)
+                return
+            chat = await repo.observe_chat(event.chat.id, event.chat.title)
+            await relay(event, data["panel"])
+            data["triggers"] = chat.triggers
+            if chat.is_silent and (event.text or "").strip().lower() != Cmd.MUTE:
+                return
 
         uid = event.from_user.id
         profile = await repo.user(uid)

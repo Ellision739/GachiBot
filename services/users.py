@@ -50,3 +50,29 @@ class Users:
                     session.add(BannedWord(word=word))
             apply_penalty(user)
             return user
+
+    async def release(self, uid: int):
+        async with self.repo.write() as session:
+            user = await session.get(User, uid)
+            if user and user.is_slave:
+                user.is_slave = False
+                user.muted_until = None
+                if user.nickname == SLAVE:
+                    user.nickname = None
+
+    async def add_word(self, word: str):
+        word = word.strip().casefold()
+        if not word or len(word) > 128:
+            raise ValueError("Введите от 1 до 128 символов.")
+        async with self.repo.write() as session:
+            words = await session.scalars(select(BannedWord.word))
+            if any(w.casefold() == word for w in words):
+                return False
+            session.add(BannedWord(word=word))
+            return True
+
+    async def remove_word(self, word: str):
+        async with self.repo.write() as session:
+            record = await session.get(BannedWord, word)
+            if record:
+                await session.delete(record)
