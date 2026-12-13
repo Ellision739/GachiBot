@@ -87,6 +87,9 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert not await repo.user(bot.id)
         assert len(await service(removed, removed)) == 1
         help_text = (await send("гачи помощь"))[-1].text
+        assert help_text.startswith("♂ Добро пожаловать в качалку, buddy! ♂\n\nОтветы от бота:")
+        assert "гачи имя [текст]" in help_text and "гачи шар, (вопрос)" in help_text
+        assert "гачи обнова" not in help_text and "Доступно всем" not in help_text
         assert "скобк" not in help_text and "Попробуй" not in help_text
         assert "\n\nДля администраторов" in help_text
         assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
