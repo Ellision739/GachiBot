@@ -118,6 +118,9 @@ async def test_dispatch(tmp_path, monkeypatch):
         await send("гачи имя <b>Тест</b>")
         assert (await repo.user(2)).nickname == "<b>Тест</b>"
         assert "&lt;b&gt;" in (await send("гачи секс", reply=True))[-1].text
+        report = await send("гачи баг проверка")
+        assert report[0].chat_id == config.admin_id and "проверка" in report[0].text
+        assert report[-1].chat_id == -1
         await send("гачи банан", uid=1, reply=True)
         assert not await repo.user(3)
         await send("гачи бан", uid=1, reply=True)

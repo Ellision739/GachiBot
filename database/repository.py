@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text, select, func
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from database.models import Chat, User, Report
+from database.models import Chat, User
 
 
 class Repository:
@@ -84,11 +84,6 @@ class Repository:
                     select(
                         select(func.count()).select_from(Chat).where(Chat.active).scalar_subquery(),
                         select(func.count()).select_from(User).scalar_subquery(),
-                        select(func.count()).select_from(Report).scalar_subquery(),
                     )
                 )
             ).one()
-
-    async def report(self, uid, body):
-        async with self.write() as session:
-            session.add(Report(author_id=uid, body=body))

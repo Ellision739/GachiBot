@@ -15,8 +15,12 @@ def mute_time(user: User | None):
     return None
 
 
+def penalty_minutes(user: User) -> int:
+    return STAGES[min(user.punishment_count, len(STAGES) - 1)]
+
+
 def apply_penalty(user: User):
-    minutes = STAGES[min(user.punishment_count, len(STAGES) - 1)]
+    minutes = penalty_minutes(user)
     user.punishment_count += 1
     user.muted_until = datetime.now() + timedelta(minutes=minutes)
     user.nickname = SLAVE

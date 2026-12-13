@@ -79,7 +79,7 @@ async def kick_handler(message: Message, name):
 
 
 @router.message(F.text.lower().startswith(Cmd.BUG))
-async def bug_report(message: Message, bot, profile, name, repo):
+async def bug_report(message: Message, bot, profile, name):
     mute_until = mute_time(profile)
     if mute_until:
         phrase = random.choice(phrases.SLAVE_BUG_DENIED).format(
@@ -96,7 +96,6 @@ async def bug_report(message: Message, bot, profile, name, repo):
     if not bug_text:
         return await message.answer("Опиши баг, buddy! Например: гачи баг не работает флекс")
 
-    await repo.report(message.from_user.id, bug_text)
     for part in chunks(f"Новый баг от {name} (ID: {message.from_user.id}):\n{bug_text}"):
         await bot.send_message(config.admin_id, part)
     await message.answer("Отправлено главному данжен мастеру!")
@@ -115,5 +114,7 @@ async def gachi_ban(message: Message, users):
         return await message.answer("Укажи пользователя ответом на его сообщение!")
 
     target_id = message.reply_to_message.from_user.id
-    await users.punish(target_id)
-    await message.answer("Dungeon Master вынес вердикт: статус этого парня теперь — fucking slave.")
+    target = await users.punish(target_id)
+    await message.answer(
+        f"Dungeon Master вынес вердикт: fucking slave! Имя и баг-репорты под замком до {mute_time(target)}."
+    )

@@ -7,10 +7,9 @@ from sqlalchemy import select
 
 from config import config
 from handlers import dialog
-from database.models import Chat, Report, User, BannedWord
-from services.users import Users, mute_time
+from database.models import Chat, User, BannedWord
+from services.users import SLAVE, Users, mute_time, penalty_minutes
 from services.panel import ENTRY, EXIT
-from utils.text_utils import chunks
 
 router = Router()
 HOME = ("🏠 Меню", "home")
@@ -44,17 +43,16 @@ async def screen(message, panel, repo, action, edit=True):
     if section == "close":
         return await message.edit_text("Панель закрыта. Для входа напишите /admin.")
     if section == "home":
-        chats, users, reports = await repo.counts()
+        chats, users = await repo.counts()
         minutes = int((monotonic() - panel.started) // 60)
         text = (
             f"Управление GachiBot\n\nБесед — {chats} · Пользователей — {users}\n"
-            f"Отчётов — {reports} · Время работы — {minutes // 60} ч {minutes % 60} мин"
+            f"Время работы — {minutes // 60} ч {minutes % 60} мин"
         )
         rows = [
             [CHATS],
-            [("👥 Пользователи", "users", 0), ("Ограничения", "restricted", 0)],
-            [("Список запрещённых слов", "words", 0)],
-            [("🐞 Отчёты", "reports", 0)],
+            [("👥 Пользователи", "users", 0), ("Кто в статусе slave", "restricted", 0)],
+            [("Список запрещённых имён", "words", 0)],
             [("↻ Обновить", "home"), ("Закрыть", "close")],
         ]
     elif section in {"users", "restricted"}:
@@ -64,6 +62,12 @@ async def screen(message, panel, repo, action, edit=True):
             query = query.where(User.is_slave)
         people, more = await repo.page(query, page)
         text = "Выберите пользователя" if people else "Список пуст."
+        if section == "restricted":
+            text = (
+                "Пользователи со статусом slave, включая тех, у кого таймер уже истёк."
+                if people
+                else "Сейчас ни у кого нет статуса slave."
+            )
         rows = listing(
             [
                 (f"{(u.nickname or 'Без имени')[:30]} · {u.id}", "user", u.id, section, page)
@@ -81,26 +85,40 @@ async def screen(message, panel, repo, action, edit=True):
         elif section == "clear":
             await users.release(uid)
         user = await repo.user(uid)
+        until = mute_time(user)
+        minutes = penalty_minutes(user)
         text = (
-            f"{(user.nickname or 'Без имени')[:128]} · {uid}\n"
-            f"Наказаний — {user.punishment_count}\n"
-            f"Ограничение по времени — {mute_time(user) or 'нет'}\n"
-            f"Особый статус — {'да' if user.is_slave else 'нет'}"
+            f"Имя: {(user.nickname or 'не задано')[:128]} · ID {uid}\n"
+            f"Статус: {'slave' if user.is_slave else 'обычный'}\n"
+            f"Наказаний за всё время: {user.punishment_count}\n"
         )
+        if until:
+            text += f"Смена имени и баг-репорты закрыты до {until}.\n"
+        else:
+            text += "Таймера нет. Смена имени и баг-репорты доступны.\n"
+        if user.is_slave:
+            text += (
+                "Со статусом slave нельзя включать тишину и начинать гачи секс. "
+                "Разрешённое имя снимает статус, когда нет таймера."
+            )
         if section in {"punish", "release"}:
             if section == "punish":
-                text += "\n\nОграничить во всех чатах? Текущий ник попадёт в список запрещённых."
+                text += (
+                    f"\n\nВо всех чатах установить статус slave и имя «{SLAVE}»? "
+                    f"Смена имени и баг-репорты заблокируются на {minutes} мин. с этого момента."
+                )
+                if user.nickname and user.nickname != SLAVE:
+                    text += f" Имя «{user.nickname[:128]}» попадёт в список запрещённых."
                 operation = "apply"
             else:
-                text += (
-                    "\n\nСнять статус и таймер? История наказаний и запрещённые слова сохранятся."
-                )
+                text += "\n\nСнять статус и таймер? История наказаний и список запрещённых имён сохранятся."
                 operation = "clear"
             rows = [[("Подтвердить", operation, *args), ("Отмена", "user", *args)]]
         else:
-            rows = [[("Ограничить", "punish", *args)]]
+            rows = [[(f"Наказать: slave + таймер на {minutes} мин.", "punish", *args)]]
             if user.is_slave:
-                rows.append([("Снять ограничение", "release", *args)])
+                label = "Снять статус и таймер" if until else "Снять статус slave"
+                rows.append([(label, "release", *args)])
             rows.append([("← Назад", origin, page), HOME])
     elif section in {"words", "delete_word"}:
         page = args[0]
@@ -109,15 +127,15 @@ async def screen(message, panel, repo, action, edit=True):
         words, more = await repo.page(select(BannedWord.word).order_by(BannedWord.word), page)
         if not words and page:
             return await screen(message, panel, repo, ("words", page - 1), edit)
-        text = "Запрещённые слова в никнеймах. Нажмите слово для удаления."
+        text = "Запрещённые имена и части имён. Нажмите на запись, чтобы удалить её."
         rows = listing([(w[:45], "word", page, w) for w in words], more, "words", page)
-        rows.insert(0, [("＋ Добавить слово", "add_word")])
+        rows.insert(0, [("＋ Добавить имя", "add_word")])
     elif section == "word":
         text = f"Удалить из списка «{args[1][:256]}»?"
         rows = [[("Удалить", "delete_word", *args), ("Отмена", "words", args[0])]]
     elif section == "add_word":
         panel.mode = "word"
-        text = "Введите запрещённое слово или фразу для всех чатов. Выход — /stop."
+        text = "Введите имя или часть имени для запрета во всех чатах. Выход — /stop."
         rows = [[("Отмена", "words", 0)]]
     elif section == "chats":
         page = args[0]
@@ -131,23 +149,6 @@ async def screen(message, panel, repo, action, edit=True):
             section,
             page,
         )
-    elif section == "reports":
-        page = args[0]
-        reports, more = await repo.page(select(Report).order_by(Report.id.desc()), page)
-        text = "Отчёты об ошибках" if reports else "Отчётов пока нет."
-        rows = listing(
-            [(f"#{r.id} · {r.body[:32]}", "report", r.id, page) for r in reports],
-            more,
-            section,
-            page,
-        )
-    elif section == "report":
-        report = await repo.lookup(Report, args[0])
-        for part in chunks(report.body):
-            await message.answer(part)
-        text = f"Отчёт #{report.id} · Автор {report.author_id}\n{report.created_at} UTC"
-        rows = [[("← Отчёты", "reports", args[1]), HOME]]
-        edit = False
     else:
         cid = args[0]
         chat = await repo.lookup(Chat, cid)
@@ -189,7 +190,7 @@ async def private_message(message, panel, repo):
                     await message.answer(str(exc))
                 else:
                     panel.reset()
-                    await message.answer("Слово добавлено." if added else "Уже в списке.")
+                    await message.answer("Имя добавлено." if added else "Уже в списке.")
                     await screen(message, panel, repo, ("words", 0), False)
             else:
                 try:

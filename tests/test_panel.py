@@ -147,12 +147,19 @@ async def test_moderation_and_words(console):
     c = console
     await Users(c.repo).rename(33, "Participant")
     await c.press("home")
+    assert all(a[0] != "reports" for a in c.panel.actions.values())
     await c.press("users")
     await c.press("user")
+    card = c.api.await_args.args[1]
+    assert "Особый статус" not in card.text and "Таймера нет" in card.text
+    assert "5 мин." in card.reply_markup.inline_keyboard[0][0].text
     await c.press("punish")
     assert not (await c.repo.user(33)).is_slave
     await c.press("apply")
     assert (await c.repo.user(33)).is_slave
+    card = c.api.await_args.args[1]
+    assert "Статус: slave" in card.text and "закрыты до" in card.text
+    assert "10 мин." in card.reply_markup.inline_keyboard[0][0].text
     await c.press("release")
     await c.press("clear")
     user = await c.repo.user(33)
