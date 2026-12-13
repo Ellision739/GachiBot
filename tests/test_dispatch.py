@@ -31,20 +31,43 @@ async def test_dispatch(tmp_path, monkeypatch):
 
     try:
 
-        async def open_panel(uid):
+        async def private(uid, text="гачи управление"):
             api.reset_mock()
-            msg = dict(
-                message_id=7, date=1, chat=dict(id=uid, type="private"), text="гачи управление"
-            )
+            msg = dict(message_id=7, date=1, chat=dict(id=uid, type="private"), text=text)
             msg["from"] = dict(id=uid, first_name="Owner", is_bot=False)
             await dp.feed_raw_update(bot, dict(update_id=2, message=msg))
             return [call.args[1] for call in api.await_args_list]
 
-        assert not any(getattr(m, "reply_markup", None) for m in await open_panel(20))
-        menu = (await open_panel(1))[-1]
+        async def click_button(view, label):
+            key = next(
+                b.callback_data
+                for row in view.reply_markup.inline_keyboard
+                for b in row
+                if label in b.text
+            )
+            msg = dict(message_id=8, date=1700000000, chat=dict(id=1, type="private"), text="menu")
+            msg["from"] = dict(id=100, first_name="Bot", is_bot=True)
+            query = dict(id="query", chat_instance="test", data=key, message=msg)
+            query["from"] = dict(id=1, first_name="Owner", is_bot=False)
+            api.reset_mock()
+            await dp.feed_raw_update(bot, dict(update_id=3, callback_query=query))
+            return api.await_args_list[-1].args[1]
+
+        assert not any(getattr(m, "reply_markup", None) for m in await private(20))
+        menu = (await private(1))[-1]
         assert menu.reply_markup.inline_keyboard[0][0].text == "💬 Беседы"
         calls = await send("гачи кик", reply=True)
         assert not any(c.__api_method__ == "banChatMember" for c in calls)
+        chats = await click_button(menu, "Беседы")
+        group = await click_button(chats, "-1")
+        group = await click_button(group, "Отключить триггеры")
+        assert not await send("гачи привет")
+        group = await click_button(group, "Включить триггеры")
+        await click_button(group, "Живой диалог")
+        sent = await private(1, "гачи помощь")
+        assert len(sent) == 1 and sent[0].__api_method__ == "copyMessage" and sent[0].chat_id == -1
+        await private(1, "/stop")
+        assert not any(m.__api_method__ == "copyMessage" for m in await private(1, "hello"))
         assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
         await send("гачи помолчи")
         assert not await repo.silent(-1)
