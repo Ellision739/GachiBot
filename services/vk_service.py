@@ -66,4 +66,6 @@ class VkService:
             return None
         video = random.choice(valid)
         url = f"https://vk.com/video{video['owner_id']}_{video['id']}"
+        if owner == self.VIDEO_GROUP:
+            return f"Держи, buddy: {url}"
         return f"Держи, buddy: {video.get('title', 'Gachi Video')}\n{url}"

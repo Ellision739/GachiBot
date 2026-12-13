@@ -2,7 +2,7 @@ import random
 from pathlib import Path
 
 from aiogram import Router, F
-from aiogram.types import Message, FSInputFile
+from aiogram.types import Message, FSInputFile, LinkPreviewOptions
 from aiogram.exceptions import TelegramBadRequest
 
 from config import config
@@ -41,7 +41,10 @@ async def audio_cmd(message: Message):
 
 @router.message(F.text.lower().startswith(Cmd.VIDEO))
 async def video_cmd(message: Message, vk: VkService):
-    await message.answer(await vk.video(vk.VIDEO_GROUP) or "Босс качалки скрыл все записи.")
+    await message.answer(
+        await vk.video(vk.VIDEO_GROUP) or "Босс качалки скрыл все записи.",
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
+    )
 
 
 @router.message(F.text.lower().startswith(Cmd.FLEX))

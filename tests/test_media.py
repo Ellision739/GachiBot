@@ -42,3 +42,18 @@ async def test_music(tmp_path, monkeypatch):
     (tmp_path / "song.MP3").touch()
     await audio_cmd(msg)
     msg.answer_audio.assert_awaited_once()
+
+
+async def test_video_omits_title_and_link_preview(monkeypatch):
+    from handlers.media import video_cmd
+
+    msg = AsyncMock()
+    vk = VkService()
+    with vk.http:
+        monkeypatch.setattr(
+            vk, "items", AsyncMock(return_value=[{"id": 42, "owner_id": -2, "title": "Title"}])
+        )
+        await video_cmd(msg, vk)
+        assert msg.answer.await_args.args == ("Держи, buddy: https://vk.com/video-2_42",)
+        assert msg.answer.await_args.kwargs["link_preview_options"].is_disabled
+        assert "Title" in await vk.video(vk.FLEX_GROUP)
