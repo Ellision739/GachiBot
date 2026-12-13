@@ -1,8 +1,6 @@
 import asyncio
 import logging
 from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
 
 import middlewares
 from handlers import common, gachi, admin
@@ -12,10 +10,7 @@ from data_manager import db
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[
-        logging.FileHandler("bot_log.log"),
-        logging.StreamHandler()
-    ]
+    handlers=[logging.FileHandler("bot_log.log"), logging.StreamHandler()],
 )
 
 logger = logging.getLogger(__name__)
@@ -25,7 +20,6 @@ async def main():
     try:
         bot = Bot(
             token=config.bot_token.get_secret_value(),
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML)
         )
         dp = Dispatcher()
 

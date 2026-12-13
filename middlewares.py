@@ -28,7 +28,7 @@ class GachiMiddleware(BaseMiddleware):
 
             # Молчанка
             if event.chat.id in db.silent_chats:
-                if Cmd.MUTE not in text_lower:
+                if Cmd.MUTE != text_lower.strip():
                     return
 
             # Приветствие

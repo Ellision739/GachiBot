@@ -1,7 +1,7 @@
 import random
 import re
 import os
-from aiogram import Router, F
+from aiogram import Router, F, html
 from aiogram.types import Message, FSInputFile
 from data_manager import db
 from services import vk_service
@@ -9,7 +9,6 @@ from utils import text_utils
 from strings import phrases
 from services.vk_service import vk_service
 from strings.commands import GachiCommands as Cmd
-from config import config
 
 router = Router()
 
@@ -94,7 +93,7 @@ async def gachi_quote(message: Message):
 
 @router.message(F.text.lower().startswith(Cmd.SEX))
 async def sex_handler(message: Message):
-    if not message.reply_to_message:
+    if not message.reply_to_message or not message.reply_to_message.from_user:
         return await message.answer("Чтобы совершить акт, ответь на сообщение партнера!")
 
     s_id = message.from_user.id
@@ -103,7 +102,7 @@ async def sex_handler(message: Message):
     # ПРОВЕРКА: Если атакующий — слэйв
     if db.custom_usernames.get(s_id) == "fucking slave":
         t_name = db.custom_usernames.get(t_id, message.reply_to_message.from_user.first_name)
-        target = f"<b>{t_name}</b>"
+        target = f"<b>{html.quote(t_name)}</b>"
 
         phrase = random.choice(phrases.SLAVE_SEX_FAILED).format(target=target)
         await message.reply(phrase, parse_mode="HTML")
@@ -112,8 +111,8 @@ async def sex_handler(message: Message):
     s_name = db.custom_usernames.get(s_id, message.from_user.first_name)
     t_name = db.custom_usernames.get(t_id, message.reply_to_message.from_user.first_name)
 
-    sender = f"<a href='tg://user?id={s_id}'>{s_name}</a>"
-    target = f"<a href='tg://user?id={t_id}'>{t_name}</a>"
+    sender = f"<a href='tg://user?id={s_id}'>{html.quote(s_name)}</a>"
+    target = f"<a href='tg://user?id={t_id}'>{html.quote(t_name)}</a>"
 
     # Если ЦЕЛЬ — слэйв (его доминируют)
     if db.custom_usernames.get(t_id) == "fucking slave":

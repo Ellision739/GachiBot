@@ -1,4 +1,4 @@
-from aiogram import Router, F
+from aiogram import Router, F, html
 from aiogram.types import Message
 from strings.commands import GachiCommands as Cmd
 from strings import phrases
@@ -41,6 +41,7 @@ async def show_updates(message: Message):
 
     # Берем последние 5 обновлений для вывода
     for upd in current_updates[:5]:
+        upd = {k: html.quote(str(v)) for k, v in upd.items()}
         text += (
             f"Версия <b>{upd['id']}</b> ({upd['date']})\n"
             f"<i>{upd['title']}</i>\n"
