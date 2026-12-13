@@ -85,7 +85,10 @@ async def publish(message, panel, repo):
         return
     draft = panel.draft
     panel.reset()
-    await message.bot.copy_message(chat.id, config.admin_id, draft)
+    try:
+        await message.bot.copy_message(chat.id, config.admin_id, draft)
+    except TelegramAPIError:
+        return await message.answer("Не удалось подтвердить доставку. Проверьте беседу. /admin")
     await message.edit_text(f"Отправлено в «{chat.title}» ({chat.id}). Открыть /admin")
 
 

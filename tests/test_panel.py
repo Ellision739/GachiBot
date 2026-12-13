@@ -165,3 +165,31 @@ async def test_moderation_and_words(console):
     await c.press("word")
     await c.press("delete_word")
     assert not await c.repo.lookup(BannedWord, "aaa")
+
+
+async def test_auto_close_clears_reply_targets(console, monkeypatch):
+    import asyncio
+    import services.panel
+
+    monkeypatch.setattr(services.panel, "TIMEOUT", 0.01)
+    await console.press("live")
+    console.panel.links[1] = 2
+    await asyncio.sleep(0.06)
+    assert not console.panel.links and console.panel.mode is None
+    assert not console.panel.actions
+
+
+async def test_all_messages_opt_in_and_revoke(console):
+    c = console
+    await c.press("live")
+    key = next(k for k, a in c.panel.actions.items() if a == ("feed", "all"))
+    await c.press(key)
+    assert any(
+        call.args[1].__api_method__ == "sendMessage" and call.args[1].chat_id == -7
+        for call in c.api.await_args_list
+    )
+    await relay(c.msg(cid=-7, uid=4), c.panel)
+    assert len(c.copies()) == 1
+    await c.panel.disconnect(-7)
+    await relay(c.msg(cid=-7, uid=4), c.panel)
+    assert len(c.copies()) == 1 and not c.panel.mode

@@ -30,6 +30,7 @@ class GachiMiddleware(BaseMiddleware):
                 event.left_chat_member and event.left_chat_member.id == event.bot.id
             ):
                 await repo.observe_chat(event.chat.id, event.chat.title, False)
+                await data["panel"].disconnect(event.chat.id)
                 return
             chat = await repo.observe_chat(event.chat.id, event.chat.title)
             await relay(event, data["panel"])
