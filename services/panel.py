@@ -26,7 +26,6 @@ class Panel:
         self.mode = None
         self.chat_id = None
         self.expires = 0
-        self.draft = None
         self.listen = "off"
         self.links = {}
 

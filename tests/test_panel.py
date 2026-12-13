@@ -73,19 +73,34 @@ async def console(tmp_path):
         await engine.dispose()
 
 
-async def test_draft_confirmation_and_stale_buttons(console):
+async def test_single_send_and_stale_buttons(console):
     c = console
     await c.press("draft", uid=2)
     await c.press("draft", cid=-7)
     assert c.panel.mode is None
     await c.press("draft")
-    await c.send("Preview")
-    assert [m.chat_id for m in c.copies()] == [1]
-    key = c.key("publish")
-    await c.press(key)
-    await c.press(key)
-    assert [m.chat_id for m in c.copies()] == [1, -7]
-    assert c.panel.mode is None
+    cancel = c.key("chat")
+    await c.send("Hello")
+    assert [m.chat_id for m in c.copies()] == [-7]
+    assert c.panel.mode is None and ("draft", -7) in c.panel.actions.values()
+    assert "отправлено" in c.api.await_args.args[1].text
+    await c.press(cancel)
+    await c.send("Not for group")
+    assert len(c.copies()) == 1
+
+
+async def test_cancel_returns_to_same_chat(console):
+    c = console
+    for via_button in (True, False):
+        await c.press("draft")
+        await c.send("skip", has_protected_content=True)
+        assert c.panel.mode == "draft"
+        if via_button:
+            await c.press("chat")
+        else:
+            await c.send("/cancel")
+        assert not c.copies() and c.panel.mode is None
+        assert ("live", -7) in c.panel.actions.values()
 
 
 async def test_live_and_expiry(console):
@@ -191,7 +206,7 @@ async def test_all_messages_opt_in_and_revoke(console):
     await c.press("live")
     key = next(k for k, a in c.panel.actions.items() if a == ("feed", "all"))
     await c.press(key)
-    assert any(
+    assert not any(
         call.args[1].__api_method__ == "sendMessage" and call.args[1].chat_id == -7
         for call in c.api.await_args_list
     )

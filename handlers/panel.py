@@ -161,7 +161,8 @@ async def screen(message, panel, repo, action, edit=True):
         elif section == "triggers":
             await repo.toggle_triggers(cid)
         chat = await repo.lookup(Chat, cid)
-        text = f"{chat.title or 'Группа'} · {cid}\n\nУправление автоматическими ответами"
+        title = "✓ Сообщение отправлено" if section == "sent" else "Управление беседой"
+        text = f"{chat.title or 'Группа'} · {cid}\n\n{title}"
         rows = [
             [("✉ Разовая отправка", "draft", cid), ("🟢 Живой диалог", "live", cid)],
             [("🔔 Включить ответы" if chat.is_silent else "🔕 Включить тишину", "silent", cid)],
@@ -176,6 +177,8 @@ async def private_message(message, panel, repo):
     async with panel.lock:
         if command in ENTRY:
             await screen(message, panel, repo, ("home",), False)
+        elif command == "/cancel" and panel.mode == "draft" and not panel.expired():
+            await screen(message, panel, repo, ("chat", panel.chat_id), False)
         elif command in EXIT:
             panel.reset()
             await message.answer("Управление завершено.")
@@ -194,7 +197,9 @@ async def private_message(message, panel, repo):
                     await screen(message, panel, repo, ("words", 0), False)
             else:
                 try:
-                    await dialog.input_message(message, panel, repo)
+                    sent_to = await dialog.input_message(message, panel, repo)
+                    if sent_to is not None:
+                        await screen(message, panel, repo, ("sent", sent_to), False)
                 except TelegramAPIError:
                     panel.reset()
                     await message.answer(
@@ -221,8 +226,6 @@ async def click(query: CallbackQuery, panel, repo):
             return await query.answer("Кнопка устарела. Откройте /admin", show_alert=True)
         await query.answer()
         try:
-            if action[0] == "publish":
-                return await dialog.publish(message, panel, repo)
             if action[0] == "feed":
                 return await dialog.set_feed(message, panel, repo, action[1])
             await screen(message, panel, repo, action)
