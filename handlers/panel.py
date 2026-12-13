@@ -6,6 +6,7 @@ from aiogram.types import CallbackQuery
 from sqlalchemy import select
 
 from config import config
+from handlers import dialog
 from database.models import Chat, Report
 from services.panel import ENTRY, EXIT
 from utils.text_utils import chunks
@@ -87,6 +88,8 @@ async def screen(message, panel, repo, action, edit=True):
         chat = await repo.lookup(Chat, cid)
         if not chat or not chat.active:
             return await render(message, panel, "Беседа недоступна.", [[CHATS]], edit)
+        if section in {"live", "draft"}:
+            return await dialog.begin(message, panel, chat, section)
         if section == "silent":
             await repo.toggle(cid)
         elif section == "triggers":
@@ -94,6 +97,7 @@ async def screen(message, panel, repo, action, edit=True):
         chat = await repo.lookup(Chat, cid)
         text = f"{chat.title or 'Группа'} · {cid}\n\nУправление автоматическими ответами"
         rows = [
+            [("✉ Разовая отправка", "draft", cid), ("🟢 Живой диалог", "live", cid)],
             [("🔔 Включить ответы" if chat.is_silent else "🔕 Включить тишину", "silent", cid)],
             [("Отключить триггеры" if chat.triggers else "Включить триггеры", "triggers", cid)],
             [CHATS, HOME],
@@ -113,6 +117,14 @@ async def private_message(message, panel, repo):
             if panel.expired():
                 panel.reset()
                 await message.answer("Сеанс завершён. Сообщение не отправлено. /admin")
+            else:
+                try:
+                    await dialog.input_message(message, panel, repo)
+                except TelegramAPIError:
+                    panel.reset()
+                    await message.answer(
+                        "Ошибка Telegram. Проверьте доставку. Сеанс закрыт. /admin"
+                    )
         else:
             return False
     return True
@@ -134,6 +146,10 @@ async def click(query: CallbackQuery, panel, repo):
             return await query.answer("Кнопка устарела. Откройте /admin", show_alert=True)
         await query.answer()
         try:
+            if action[0] == "publish":
+                return await dialog.publish(message, panel, repo)
+            if action[0] == "feed":
+                return await dialog.set_feed(message, panel, repo, action[1])
             await screen(message, panel, repo, action)
         except TelegramAPIError:
             panel.reset()

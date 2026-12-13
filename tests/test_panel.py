@@ -1,0 +1,140 @@
+from itertools import count
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from aiogram import Bot
+from aiogram.types import Message, CallbackQuery
+
+from database.legacy import initialize
+from database.repository import Repository
+from handlers.panel import private_message, click
+from handlers.dialog import relay
+from services.panel import Panel
+
+
+class Console:
+    def __init__(self, repo):
+        self.bot = Bot("100:fake")
+        self.ids = count(1000)
+        self.api = self.bot.session.make_request = AsyncMock(
+            side_effect=lambda *a, **k: SimpleNamespace(message_id=next(self.ids))
+        )
+        self.panel = Panel()
+        self.repo = repo
+
+    def msg(self, text="Hello", cid=1, uid=1, **kw):
+        raw = dict(
+            message_id=next(self.ids),
+            date=1,
+            chat=dict(id=cid, type="private" if cid > 0 else "group", title="Team"),
+            text=text,
+            **kw,
+        )
+        raw["from"] = dict(id=uid, first_name="Person", is_bot=uid == 100)
+        return Message.model_validate(raw, context={"bot": self.bot})
+
+    async def send(self, text, **kw):
+        await private_message(self.msg(text, **kw), self.panel, self.repo)
+
+    def key(self, name):
+        return next(key for key, action in self.panel.actions.items() if action[0] == name)
+
+    async def press(self, name, uid=1, cid=1):
+        key = name if name.startswith("panel:") else self.key(name)
+        query = CallbackQuery(
+            id="q",
+            chat_instance="x",
+            data=key,
+            from_user=self.msg(uid=uid).from_user,
+            message=self.msg(cid=cid, uid=100),
+        ).as_(self.bot)
+        await click(query, self.panel, self.repo)
+
+    def copies(self):
+        return [
+            c.args[1] for c in self.api.await_args_list if c.args[1].__api_method__ == "copyMessage"
+        ]
+
+
+@pytest.fixture
+async def console(tmp_path):
+    engine, sessions = await initialize(tmp_path)
+    repo = Repository(sessions)
+    c = Console(repo)
+    try:
+        await repo.observe_chat(-7, "Team")
+        await c.send("/admin")
+        await c.press("chats")
+        await c.press("chat")
+        yield c
+    finally:
+        await c.bot.session.close()
+        await engine.dispose()
+
+
+async def test_draft_confirmation_and_stale_buttons(console):
+    c = console
+    await c.press("draft", uid=2)
+    await c.press("draft", cid=-7)
+    assert c.panel.mode is None
+    await c.press("draft")
+    await c.send("Preview")
+    assert [m.chat_id for m in c.copies()] == [1]
+    key = c.key("publish")
+    await c.press(key)
+    await c.press(key)
+    assert [m.chat_id for m in c.copies()] == [1, -7]
+    assert c.panel.mode is None
+
+
+async def test_live_and_expiry(console):
+    c = console
+    await c.press("live")
+    await c.send("hello")
+    await c.send(
+        None,
+        sticker=dict(
+            file_id="1",
+            file_unique_id="1",
+            type="regular",
+            width=10,
+            height=10,
+            is_animated=False,
+            is_video=False,
+        ),
+    )
+    await c.send("skip", has_protected_content=True)
+    await c.send("skip", reply_to_message=c.msg())
+    assert [m.chat_id for m in c.copies()] == [-7, -7]
+    c.panel.expires = 0
+    await c.send("expired")
+    assert len(c.copies()) == 2 and not c.panel.mode
+
+
+async def test_reply_bridge_and_stop(console):
+    c = console
+    await c.press("live")
+    incoming = c.msg(cid=-7, uid=3, reply_to_message=c.msg(cid=-7, uid=100))
+    await relay(incoming, c.panel)
+    assert not c.copies()
+    await c.press("feed")
+    await relay(c.msg(cid=-7, uid=3), c.panel)
+    await relay(c.msg(cid=-8, uid=3), c.panel)
+    assert not c.copies()
+    await relay(incoming, c.panel)
+    assert c.copies()[0].chat_id == 1
+    reply = c.msg().model_copy(update={"message_id": list(c.panel.links)[-1]})
+    await c.send("answer", reply_to_message=reply)
+    assert c.copies()[-1].reply_parameters.message_id == incoming.message_id
+    await c.send("/stop")
+    await relay(incoming, c.panel)
+    assert len(c.copies()) == 2
+
+
+async def test_left_group(console):
+    c = console
+    await c.press("live")
+    await c.repo.observe_chat(-7, "Team", False)
+    await c.send("no")
+    assert not c.copies() and not c.panel.mode

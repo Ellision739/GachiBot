@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message, FSInputFile
 
 from config import config
+from handlers.dialog import relay
 from handlers.panel import private_message
 from strings.commands import GachiCommands as Cmd
 
@@ -31,6 +32,7 @@ class GachiMiddleware(BaseMiddleware):
                 await repo.observe_chat(event.chat.id, event.chat.title, False)
                 return
             chat = await repo.observe_chat(event.chat.id, event.chat.title)
+            await relay(event, data["panel"])
             data["triggers"] = chat.triggers
             if chat.is_silent and (event.text or "").strip().lower() != Cmd.MUTE:
                 return
