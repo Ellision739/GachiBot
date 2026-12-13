@@ -3,6 +3,8 @@ import logging
 from logging.handlers import RotatingFileHandler
 
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramUnauthorizedError
+from aiogram.utils.token import TokenValidationError
 
 from config import config
 from database.legacy import initialize
@@ -49,9 +51,16 @@ async def main():
 
 
 async def poll(dp, vk):
-    async with Bot(token=config.bot_token.get_secret_value()) as bot:
-        await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot, vk=vk, close_bot_session=False)
+    try:
+        async with Bot(token=config.bot_token.get_secret_value()) as bot:
+            await bot.delete_webhook(drop_pending_updates=True)
+            await dp.start_polling(bot, vk=vk, close_bot_session=False)
+    except (TelegramUnauthorizedError, TokenValidationError):
+        raise SystemExit(
+            "Telegram не принял BOT_TOKEN. Проверьте токен своего бота в @BotFather, "
+            "обновите .env и перезапустите бота. Переменная окружения BOT_TOKEN "
+            "имеет приоритет над .env."
+        ) from None
 
 
 if __name__ == "__main__":
