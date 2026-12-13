@@ -7,7 +7,8 @@ from sqlalchemy import select
 
 from config import config
 from handlers import dialog
-from database.models import Chat, Report
+from database.models import Chat, Report, User, BannedWord
+from services.users import Users, mute_time
 from services.panel import ENTRY, EXIT
 from utils.text_utils import chunks
 
@@ -51,9 +52,73 @@ async def screen(message, panel, repo, action, edit=True):
         )
         rows = [
             [CHATS],
+            [("👥 Пользователи", "users", 0), ("Ограничения", "restricted", 0)],
+            [("Список запрещённых слов", "words", 0)],
             [("🐞 Отчёты", "reports", 0)],
             [("↻ Обновить", "home"), ("Закрыть", "close")],
         ]
+    elif section in {"users", "restricted"}:
+        page = args[0]
+        query = select(User).order_by(User.id)
+        if section == "restricted":
+            query = query.where(User.is_slave)
+        people, more = await repo.page(query, page)
+        text = "Выберите пользователя" if people else "Список пуст."
+        rows = listing(
+            [
+                (f"{(u.nickname or 'Без имени')[:30]} · {u.id}", "user", u.id, section, page)
+                for u in people
+            ],
+            more,
+            section,
+            page,
+        )
+    elif section in {"user", "punish", "release", "apply", "clear"}:
+        uid, origin, page = args
+        users = Users(repo)
+        if section == "apply":
+            await users.punish(uid)
+        elif section == "clear":
+            await users.release(uid)
+        user = await repo.user(uid)
+        text = (
+            f"{(user.nickname or 'Без имени')[:128]} · {uid}\n"
+            f"Наказаний — {user.punishment_count}\n"
+            f"Ограничение по времени — {mute_time(user) or 'нет'}\n"
+            f"Особый статус — {'да' if user.is_slave else 'нет'}"
+        )
+        if section in {"punish", "release"}:
+            if section == "punish":
+                text += "\n\nОграничить во всех чатах? Текущий ник попадёт в список запрещённых."
+                operation = "apply"
+            else:
+                text += (
+                    "\n\nСнять статус и таймер? История наказаний и запрещённые слова сохранятся."
+                )
+                operation = "clear"
+            rows = [[("Подтвердить", operation, *args), ("Отмена", "user", *args)]]
+        else:
+            rows = [[("Ограничить", "punish", *args)]]
+            if user.is_slave:
+                rows.append([("Снять ограничение", "release", *args)])
+            rows.append([("← Назад", origin, page), HOME])
+    elif section in {"words", "delete_word"}:
+        page = args[0]
+        if section == "delete_word":
+            await Users(repo).remove_word(args[1])
+        words, more = await repo.page(select(BannedWord.word).order_by(BannedWord.word), page)
+        if not words and page:
+            return await screen(message, panel, repo, ("words", page - 1), edit)
+        text = "Запрещённые слова в никнеймах. Нажмите слово для удаления."
+        rows = listing([(w[:45], "word", page, w) for w in words], more, "words", page)
+        rows.insert(0, [("＋ Добавить слово", "add_word")])
+    elif section == "word":
+        text = f"Удалить из списка «{args[1][:256]}»?"
+        rows = [[("Удалить", "delete_word", *args), ("Отмена", "words", args[0])]]
+    elif section == "add_word":
+        panel.mode = "word"
+        text = "Введите запрещённое слово или фразу для всех чатов. Выход — /stop."
+        rows = [[("Отмена", "words", 0)]]
     elif section == "chats":
         page = args[0]
         chats, more = await repo.page(
@@ -117,6 +182,15 @@ async def private_message(message, panel, repo):
             if panel.expired():
                 panel.reset()
                 await message.answer("Сеанс завершён. Сообщение не отправлено. /admin")
+            elif panel.mode == "word":
+                try:
+                    added = await Users(repo).add_word(message.text or "")
+                except ValueError as exc:
+                    await message.answer(str(exc))
+                else:
+                    panel.reset()
+                    await message.answer("Слово добавлено." if added else "Уже в списке.")
+                    await screen(message, panel, repo, ("words", 0), False)
             else:
                 try:
                     await dialog.input_message(message, panel, repo)

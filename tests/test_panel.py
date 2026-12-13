@@ -138,3 +138,30 @@ async def test_left_group(console):
     await c.repo.observe_chat(-7, "Team", False)
     await c.send("no")
     assert not c.copies() and not c.panel.mode
+
+
+async def test_moderation_and_words(console):
+    from services.users import Users
+    from database.models import BannedWord
+
+    c = console
+    await Users(c.repo).rename(33, "Participant")
+    await c.press("home")
+    await c.press("users")
+    await c.press("user")
+    await c.press("punish")
+    assert not (await c.repo.user(33)).is_slave
+    await c.press("apply")
+    assert (await c.repo.user(33)).is_slave
+    await c.press("release")
+    await c.press("clear")
+    user = await c.repo.user(33)
+    assert not user.is_slave and not user.muted_until and user.punishment_count == 1
+    await c.press("home")
+    await c.press("words")
+    await c.press("add_word")
+    await c.send("AAA")
+    assert await c.repo.lookup(BannedWord, "aaa")
+    await c.press("word")
+    await c.press("delete_word")
+    assert not await c.repo.lookup(BannedWord, "aaa")
