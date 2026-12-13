@@ -1,3 +1,4 @@
+from database.ball import forget
 from aiogram import Router, F
 from aiogram.types import ChatMemberUpdated
 
@@ -13,3 +14,4 @@ async def membership(event: ChatMemberUpdated, repo, panel):
     await repo.observe_chat(event.chat.id, event.chat.title, active)
     if not active:
         await panel.disconnect(event.chat.id)
+        await forget(repo, event.chat.id)
