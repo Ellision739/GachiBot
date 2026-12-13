@@ -3,14 +3,14 @@ import re
 import os
 from aiogram import Router, F, html
 from aiogram.types import Message, FSInputFile
-from data_manager import db
-from services import vk_service
+from services.users import mute_time
 from utils import text_utils
 from strings import phrases
 from services.vk_service import vk_service
 from strings.commands import GachiCommands as Cmd
 
 router = Router()
+
 
 @router.message(F.text.lower().contains(" или "))
 async def choice_handler(message: Message):
@@ -26,11 +26,29 @@ async def choice_handler(message: Message):
 async def gachi_ball(message: Message):
     msg = message.text.lower()
 
-    if re.search(r"да\?$", msg): return await message.reply("пизда!")
-    if re.search(r"да$", msg): return await message.reply("пизда")
+    if re.search(r"да\?$", msg):
+        return await message.reply("пизда!")
+    if re.search(r"да$", msg):
+        return await message.reply("пизда")
 
-    triggers = ["почему", "зачем", "как", "где", "кто", "когда", "насколько", "сколько", "хочешь", "поговори",
-                "расскажи", "ты", "что", "какой", "откуда", "чей"]
+    triggers = [
+        "почему",
+        "зачем",
+        "как",
+        "где",
+        "кто",
+        "когда",
+        "насколько",
+        "сколько",
+        "хочешь",
+        "поговори",
+        "расскажи",
+        "ты",
+        "что",
+        "какой",
+        "откуда",
+        "чей",
+    ]
     for tr in triggers:
         if tr in msg:
             if tr in ["когда", "насколько", "сколько", "во сколько"]:
@@ -43,11 +61,13 @@ async def gachi_ball(message: Message):
                     f"Обладатель — {person}",
                     f"Это принадлежит {person}",
                     f"Хозяин этого — {person}",
-                    f"Собственность {person}"
+                    f"Собственность {person}",
                 ]
                 await message.reply(random.choice(templates))
             else:
-                await message.reply(random.choice(phrases.SHAR_PHRASES.get(tr, phrases.SHAR_PHRASES[""])))
+                await message.reply(
+                    random.choice(phrases.SHAR_PHRASES.get(tr, phrases.SHAR_PHRASES[""]))
+                )
             return
 
     # Если просто шар
@@ -55,30 +75,28 @@ async def gachi_ball(message: Message):
 
 
 @router.message(F.text.lower().startswith(Cmd.NAME))
-async def set_name_handler(message: Message):
-    mute_until = db.get_mute_time(message.from_user.id)
-    if mute_until:
-        phrase = random.choice(phrases.SLAVE_NAME_DENIED).format(
-            until=mute_until,
-            user_id=message.from_user.id
-        )
-        await message.reply(phrase)
-        return
-
-    raw_name = message.text[len(Cmd.NAME):]
+async def set_name_handler(message: Message, users):
+    raw_name = message.text[len(Cmd.NAME) :]
     new_name = raw_name.lstrip(" ,.!:").strip()
 
     if not new_name:
         await message.answer("Укажи имя, например: гачи имя Работяга")
         return
 
-    if any(bad.lower() in new_name.lower() for bad in db.ban_words):
-        db.custom_usernames[message.from_user.id] = "fucking slave"
-        await db.save_data("usernames")
+    if len(new_name) > 128:
+        return await message.answer("Имя слишком длинное, максимум 128 символов.")
+    updated = await users.rename(message.from_user.id, new_name)
+    mute_until = mute_time(updated)
+    if mute_until:
+        phrase = random.choice(phrases.SLAVE_NAME_DENIED).format(
+            until=mute_until, user_id=message.from_user.id
+        )
+        await message.reply(phrase)
+        return
+
+    if updated.is_slave:
         await message.answer("Oh fuck you, буду звать тебя fucking slave")
     else:
-        db.custom_usernames[message.from_user.id] = new_name
-        await db.save_data("usernames")
         await message.answer(f"Понял, буду звать тебя {new_name}, buddy!")
 
 
@@ -92,30 +110,33 @@ async def gachi_quote(message: Message):
 
 
 @router.message(F.text.lower().startswith(Cmd.SEX))
-async def sex_handler(message: Message):
+async def sex_handler(message: Message, repo, profile, name):
     if not message.reply_to_message or not message.reply_to_message.from_user:
         return await message.answer("Чтобы совершить акт, ответь на сообщение партнера!")
 
     s_id = message.from_user.id
     t_id = message.reply_to_message.from_user.id
 
-    # ПРОВЕРКА: Если атакующий — слэйв
-    if db.custom_usernames.get(s_id) == "fucking slave":
-        t_name = db.custom_usernames.get(t_id, message.reply_to_message.from_user.first_name)
+    partner = await repo.user(t_id)
+    t_name = (
+        partner.nickname
+        if partner and partner.nickname
+        else message.reply_to_message.from_user.first_name
+    )
+    if profile.is_slave:
         target = f"<b>{html.quote(t_name)}</b>"
 
         phrase = random.choice(phrases.SLAVE_SEX_FAILED).format(target=target)
         await message.reply(phrase, parse_mode="HTML")
         return
 
-    s_name = db.custom_usernames.get(s_id, message.from_user.first_name)
-    t_name = db.custom_usernames.get(t_id, message.reply_to_message.from_user.first_name)
+    s_name = name
 
     sender = f"<a href='tg://user?id={s_id}'>{html.quote(s_name)}</a>"
     target = f"<a href='tg://user?id={t_id}'>{html.quote(t_name)}</a>"
 
     # Если ЦЕЛЬ — слэйв (его доминируют)
-    if db.custom_usernames.get(t_id) == "fucking slave":
+    if partner and partner.is_slave:
         phrase = random.choice(phrases.SLAVE_SEX_PHRASES).format(sender=sender, target=target)
     else:
         phrase = random.choice(phrases.SEX_PHRASES).format(sender=sender, target=target)
@@ -133,13 +154,11 @@ async def audio_cmd(message: Message):
     await message.answer("Держи, buddy")
 
     # Случайный файл из папки
-    all_songs = [f for f in os.listdir(music_dir) if f.endswith('.mp3')]
+    all_songs = [f for f in os.listdir(music_dir) if f.endswith(".mp3")]
     random_song = random.choice(all_songs)
     path = os.path.join(music_dir, random_song)
 
-    await message.answer_audio(
-        FSInputFile(path)
-    )
+    await message.answer_audio(FSInputFile(path))
 
 
 @router.message(F.text.lower().startswith(Cmd.VIDEO))
@@ -157,6 +176,6 @@ async def flex_cmd(message: Message):
     _, flex_data = await vk_service.get_video_content(vk_service.FLEX_GROUP)
 
     if flex_data:
-        await message.answer(f'Держи, buddy: {flex_data}')
+        await message.answer(f"Держи, buddy: {flex_data}")
     else:
         await message.answer("Флекс отменяется, раздевалка закрыта.")

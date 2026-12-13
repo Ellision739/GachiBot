@@ -2,28 +2,29 @@ from aiogram import Router, F, html
 from aiogram.types import Message
 from strings.commands import GachiCommands as Cmd
 from strings import phrases
-from data_manager import db
+import asyncio
+import json
+from pathlib import Path
+from config import config
 import random
 
 router = Router()
+
 
 @router.message(F.text.lower() == Cmd.HELP)
 async def help_cmd(message: Message):
     await message.answer(
         "В круглых скобках указаны обязательные параметры, в квадратных - необязательные. "
         "Сами скобки писать не нужно.\n\n"
-        
         "Ответы от бота:\n"
         "гачи шар, (вопрос) — ответ на вопрос\n"
         "гачи аудио/видео/флекс — гачиконтент\n"
         "гачи цитата — гачицитата\n\n"
-        "гачи имя [текст] — бот будет называть тебя так, как в блоке \"текст\"\n"
+        'гачи имя [текст] — бот будет называть тебя так, как в блоке "текст"\n'
         "гачи секс (юзер) — заняться гачи сексом с участником\n"
-
         "Для администраторов бесед (боту нужна админка для этого):\n"
         "гачи кик (юзер) — кик человека\n"
         "гачи помолчи — бот молчит, пока не будет использована та же команда\n\n"
-
         "Прочее:\n"
         "Бот имеет скрытые триггеры на различные слова\n"
         "гачи баг (текст бага) — баг-репорт или просто связь с разрабом"
@@ -32,7 +33,11 @@ async def help_cmd(message: Message):
 
 @router.message(F.text.lower() == Cmd.UPDATES)
 async def show_updates(message: Message):
-    current_updates = db._load_json(db.UPDATES_FILE, [])
+    path = Path(config.data_dir) / "updates.json"
+    try:
+        current_updates = json.loads(await asyncio.to_thread(path.read_bytes))
+    except (OSError, ValueError):
+        current_updates = []
 
     if not current_updates:
         return await message.answer("Пока обновлений не завезли, buddy.")
@@ -56,8 +61,18 @@ async def show_updates(message: Message):
 def normalize_text(text: str) -> str:
     """Заменяет английские омографы на русские аналоги и убирает лишние символы"""
     replacements = {
-        'a': 'а', 'b': 'в', 'e': 'е', 'k': 'к', 'm': 'м', 'h': 'н',
-        'o': 'о', 'p': 'р', 'c': 'с', 't': 'т', 'y': 'у', 'x': 'х'
+        "a": "а",
+        "b": "в",
+        "e": "е",
+        "k": "к",
+        "m": "м",
+        "h": "н",
+        "o": "о",
+        "p": "р",
+        "c": "с",
+        "t": "т",
+        "y": "у",
+        "x": "х",
     }
 
     text = text.lower()
@@ -81,13 +96,10 @@ async def farewell(message: Message):
 
 
 @router.message(F.text)
-async def text_triggers(message: Message):
+async def text_triggers(message: Message, name):
     raw_text = message.text.lower()
 
     msg_normalized = normalize_text(raw_text)
-
-    u_id = message.from_user.id
-    name = db.custom_usernames.get(u_id, message.from_user.first_name)
 
     for key, action in Cmd.ALL_TRIGGERS.items():
         if key in msg_normalized:

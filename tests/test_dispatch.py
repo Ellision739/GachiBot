@@ -1,0 +1,48 @@
+from unittest.mock import AsyncMock
+from types import SimpleNamespace
+
+from aiogram import Bot
+
+from database.legacy import initialize
+from database.repository import Repository
+from main import create_dispatcher
+
+
+async def test_dispatch(tmp_path):
+    engine, sessions = await initialize(tmp_path)
+    repo = Repository(sessions)
+    dp = create_dispatcher(repo)
+    bot = Bot("1:fake")
+    api = bot.session.make_request = AsyncMock()
+    api.return_value = SimpleNamespace(status="member")
+
+    async def send(text, uid=2, reply=False):
+        api.reset_mock()
+        msg = dict(message_id=1, date=1, chat=dict(id=-1, type="supergroup"), text=text)
+        msg["from"] = dict(id=uid, first_name="Test", is_bot=False)
+        if reply:
+            msg["reply_to_message"] = {**msg, "from": {**msg["from"], "id": 3}}
+        await dp.feed_raw_update(bot, dict(update_id=1, message=msg))
+        return [call.args[1] for call in api.await_args_list]
+
+    try:
+        calls = await send("гачи кик", reply=True)
+        assert not any(c.__api_method__ == "banChatMember" for c in calls)
+        await send("гачи помолчи")
+        assert not await repo.silent(-1)
+        api.return_value = SimpleNamespace(status="creator")
+        await send("гачи помолчи")
+        assert await repo.silent(-1)
+        assert not await send("гачи помощь")
+        await send("гачи помолчи")
+        assert not await repo.silent(-1)
+        await send("гачи имя <b>Тест</b>")
+        assert (await repo.user(2)).nickname == "<b>Тест</b>"
+        assert "&lt;b&gt;" in (await send("гачи секс", reply=True))[-1].text
+        await send("гачи бан", uid=1, reply=True)
+        assert (await repo.user(3)).is_slave
+        await send("гачи имя Вася", uid=3)
+        assert (await repo.user(3)).is_slave
+    finally:
+        await bot.session.close()
+        await engine.dispose()
