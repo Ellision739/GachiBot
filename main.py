@@ -7,7 +7,7 @@ from aiogram import Bot, Dispatcher
 from config import config
 from database.legacy import initialize
 from database.repository import Repository
-from handlers import admin, ball, common, gachi, media
+from handlers import admin, ball, common, gachi, groups, media
 from middlewares import GachiMiddleware
 from services.users import Users
 from services.vk_service import VkService
@@ -16,7 +16,9 @@ from services.vk_service import VkService
 def create_dispatcher(repo):
     dp = Dispatcher(repo=repo, users=Users(repo))
     dp.message.outer_middleware(GachiMiddleware())
-    dp.include_routers(admin.router, ball.router, gachi.router, media.router, common.router)
+    dp.include_routers(
+        groups.router, admin.router, ball.router, gachi.router, media.router, common.router
+    )
     return dp
 
 

@@ -99,7 +99,9 @@ async def farewell(message: Message):
 
 
 @router.message(F.text)
-async def text_triggers(message: Message, name):
+async def text_triggers(message: Message, name, triggers=True):
+    if not triggers:
+        return
     raw_text = message.text.lower()
 
     msg_normalized = normalize_text(raw_text)

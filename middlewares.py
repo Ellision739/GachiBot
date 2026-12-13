@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 from aiogram import BaseMiddleware
+from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message, FSInputFile
 
@@ -15,8 +16,16 @@ class GachiMiddleware(BaseMiddleware):
         if not event.from_user:
             return
         repo = data["repo"]
-        if await repo.silent(event.chat.id) and (event.text or "").strip().lower() != Cmd.MUTE:
-            return
+        if event.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            if event.migrate_to_chat_id or (
+                event.left_chat_member and event.left_chat_member.id == event.bot.id
+            ):
+                await repo.observe_chat(event.chat.id, event.chat.title, False)
+                return
+            chat = await repo.observe_chat(event.chat.id, event.chat.title)
+            data["triggers"] = chat.triggers
+            if chat.is_silent and (event.text or "").strip().lower() != Cmd.MUTE:
+                return
 
         uid = event.from_user.id
         profile = await repo.user(uid)

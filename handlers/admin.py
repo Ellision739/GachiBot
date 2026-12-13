@@ -66,7 +66,7 @@ async def kick_handler(message: Message, name):
 
 
 @router.message(F.text.lower().startswith(Cmd.BUG))
-async def bug_report(message: Message, bot, profile, name):
+async def bug_report(message: Message, bot, profile, name, repo):
     mute_until = mute_time(profile)
     if mute_until:
         phrase = random.choice(phrases.SLAVE_BUG_DENIED).format(
@@ -83,6 +83,7 @@ async def bug_report(message: Message, bot, profile, name):
     if not bug_text:
         return await message.answer("Опиши баг, buddy! Например: гачи баг не работает флекс")
 
+    await repo.report(message.from_user.id, bug_text)
     for part in chunks(f"Новый баг от {name} (ID: {message.from_user.id}):\n{bug_text}"):
         await bot.send_message(config.admin_id, part)
     await message.answer("Отправлено главному данжен мастеру!")
