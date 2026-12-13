@@ -61,3 +61,7 @@ logs/
 .pytest_cache/
 .coverage
 htmlcov/
+.ruff_cache/
+*.sqlite3*
+*.log.*
+!strings/updates.json

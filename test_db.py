@@ -1,17 +1,19 @@
-import asyncio
 import pytest
-from data_manager import db
+
+from database.legacy import initialize
+from database.repository import Repository
+from services.users import Users
+
 
 @pytest.mark.asyncio
-async def test_data_manager_flow():
-    test_user_id = 999
-    db.custom_usernames[test_user_id] = "Test Slave"
+async def test_data_manager_flow(tmp_path):
+    engine, sessions = await initialize(tmp_path)
+    try:
+        test_user_id = 999
+        storage = Repository(sessions)
 
-    await db.save_data("usernames")
+        await Users(storage).rename(test_user_id, "Test Slave")
 
-    assert db.custom_usernames[test_user_id] == "Test Slave"
-    print("✅ Тест пройден!")
-
-
-if __name__ == "__main__":
-    asyncio.run(test_data_manager_flow())
+        assert (await storage.user(test_user_id)).nickname == "Test Slave"
+    finally:
+        await engine.dispose()

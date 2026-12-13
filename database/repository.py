@@ -1,0 +1,52 @@
+from contextlib import asynccontextmanager
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from database.models import Chat, User
+
+
+class Repository:
+    def __init__(self, sessions: async_sessionmaker):
+        self.sessions = sessions
+
+    @asynccontextmanager
+    async def write(self):
+        # Serialize read-modify-write across concurrent Telegram updates.
+        async with self.sessions.begin() as session:
+            await session.execute(text("BEGIN IMMEDIATE"))
+            yield session
+
+    async def user(self, uid: int):
+        async with self.sessions() as session:
+            return await session.get(User, uid)
+
+    @staticmethod
+    async def get_or_create(session, uid):
+        user = await session.get(User, uid)
+        if user is None:
+            user = User(id=uid, punishment_count=0)
+            session.add(user)
+        return user
+
+    async def mark_seen(self, uid: int):
+        async with self.write() as session:
+            user = await self.get_or_create(session, uid)
+            if user.seen:
+                return False
+            user.seen = True
+            return True
+
+    async def silent(self, cid: int):
+        async with self.sessions() as session:
+            chat = await session.get(Chat, cid)
+            return bool(chat and chat.is_silent)
+
+    async def toggle(self, cid: int):
+        async with self.write() as session:
+            chat = await session.get(Chat, cid)
+            if chat is None:
+                chat = Chat(id=cid, is_silent=False)
+                session.add(chat)
+            chat.is_silent = not chat.is_silent
+            return chat.is_silent

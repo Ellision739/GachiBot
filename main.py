@@ -1,57 +1,52 @@
 import asyncio
 import logging
+from logging.handlers import RotatingFileHandler
+
 from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
 
-import middlewares
-from handlers import common, gachi, admin
 from config import config
-from data_manager import db
+from database.legacy import initialize
+from database.repository import Repository
+from handlers import admin, ball, common, gachi, media
+from middlewares import GachiMiddleware
+from services.users import Users
+from services.vk_service import VkService
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[
-        logging.FileHandler("bot_log.log"),
-        logging.StreamHandler()
-    ]
-)
 
-logger = logging.getLogger(__name__)
+def create_dispatcher(repo):
+    dp = Dispatcher(repo=repo, users=Users(repo))
+    dp.message.outer_middleware(GachiMiddleware())
+    dp.include_routers(admin.router, ball.router, gachi.router, media.router, common.router)
+    return dp
 
 
 async def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        handlers=[
+            RotatingFileHandler("bot_log.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"),
+            logging.StreamHandler(),
+        ],
+    )
+    engine, sessions = await initialize(config.data_dir)
     try:
-        bot = Bot(
-            token=config.bot_token.get_secret_value(),
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML)
-        )
-        dp = Dispatcher()
+        dp = create_dispatcher(Repository(sessions))
+        vk = VkService()
+        with vk.http:
+            await poll(dp, vk)
+    finally:
+        await engine.dispose()
 
-        dp.message.outer_middleware(middlewares.GachiMiddleware())
 
-        dp.include_routers(admin.router, gachi.router, common.router)
-
-        logger.info("Dungeon Master заходит в качалку... (Бот запущен)")
-
-        save_task = asyncio.create_task(db.auto_save_loop(interval=600))
-
+async def poll(dp, vk):
+    async with Bot(token=config.bot_token.get_secret_value()) as bot:
         await bot.delete_webhook(drop_pending_updates=True)
-
-        try:
-            await dp.start_polling(bot)
-        finally:
-            logger.info("Завершение работы. Сохраняем данные...")
-            await db.save_all()  # Принудительное сохранение перед смертью
-            save_task.cancel()
-
-    except Exception as e:
-        logger.critical(f"Бот упал при запуске: {e}")
+        await dp.start_polling(bot, vk=vk, close_bot_session=False)
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        logger.info("Бот остановлен.")
+    except KeyboardInterrupt:
+        logging.info("Бот остановлен.")

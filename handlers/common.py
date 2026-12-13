@@ -1,29 +1,31 @@
-from aiogram import Router, F
+from aiogram import Router, F, html
 from aiogram.types import Message
 from strings.commands import GachiCommands as Cmd
 from strings import phrases
-from data_manager import db
+import asyncio
+import json
+from pathlib import Path
+from config import ROOT, config
+from utils.text_utils import chunks
 import random
 
 router = Router()
+
 
 @router.message(F.text.lower() == Cmd.HELP)
 async def help_cmd(message: Message):
     await message.answer(
         "В круглых скобках указаны обязательные параметры, в квадратных - необязательные. "
         "Сами скобки писать не нужно.\n\n"
-        
         "Ответы от бота:\n"
         "гачи шар, (вопрос) — ответ на вопрос\n"
         "гачи аудио/видео/флекс — гачиконтент\n"
         "гачи цитата — гачицитата\n\n"
-        "гачи имя [текст] — бот будет называть тебя так, как в блоке \"текст\"\n"
+        'гачи имя [текст] — бот будет называть тебя так, как в блоке "текст"\n'
         "гачи секс (юзер) — заняться гачи сексом с участником\n"
-
         "Для администраторов бесед (боту нужна админка для этого):\n"
         "гачи кик (юзер) — кик человека\n"
         "гачи помолчи — бот молчит, пока не будет использована та же команда\n\n"
-
         "Прочее:\n"
         "Бот имеет скрытые триггеры на различные слова\n"
         "гачи баг (текст бага) — баг-репорт или просто связь с разрабом"
@@ -32,15 +34,29 @@ async def help_cmd(message: Message):
 
 @router.message(F.text.lower() == Cmd.UPDATES)
 async def show_updates(message: Message):
-    current_updates = db._load_json(db.UPDATES_FILE, [])
+    path = Path(config.data_dir) / "updates.json"
+    if not path.exists():
+        path = ROOT / "strings" / "updates.json"
+    try:
+        current_updates = json.loads(await asyncio.to_thread(path.read_bytes))
+    except (OSError, ValueError):
+        current_updates = []
 
-    if not current_updates:
+    if (
+        not isinstance(current_updates, list)
+        or not current_updates
+        or not all(
+            isinstance(item, dict) and {"id", "date", "title", "description"} <= item.keys()
+            for item in current_updates[:5]
+        )
+    ):
         return await message.answer("Пока обновлений не завезли, buddy.")
 
     text = "<b>GachiBot: Журнал обновлений</b>\n\n"
 
     # Берем последние 5 обновлений для вывода
     for upd in current_updates[:5]:
+        upd = {k: html.quote(str(v)) for k, v in upd.items()}
         text += (
             f"Версия <b>{upd['id']}</b> ({upd['date']})\n"
             f"<i>{upd['title']}</i>\n"
@@ -49,21 +65,24 @@ async def show_updates(message: Message):
         )
 
     text += "♂ Stay tuned for more performance ♂"
-    await message.answer(text, parse_mode="HTML")
+    if len(text.encode("utf-16-le")) <= 8192:
+        return await message.answer(text, parse_mode="HTML")
+    from html import unescape
+
+    plain = text.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
+    for part in chunks(unescape(plain)):
+        await message.answer(part)
+
+
+TRANSLATION = str.maketrans("abekmhopctyx", "авекмнорстух")
 
 
 def normalize_text(text: str) -> str:
-    """Заменяет английские омографы на русские аналоги и убирает лишние символы"""
-    replacements = {
-        'a': 'а', 'b': 'в', 'e': 'е', 'k': 'к', 'm': 'м', 'h': 'н',
-        'o': 'о', 'p': 'р', 'c': 'с', 't': 'т', 'y': 'у', 'x': 'х'
-    }
+    return text.lower().translate(TRANSLATION)
 
-    text = text.lower()
-    for eng, rus in replacements.items():
-        text = text.replace(eng, rus)
 
-    return text
+TRIGGERS = {normalize_text(key): value for key, value in Cmd.ALL_TRIGGERS.items()}
+APOLOGIES = tuple(map(normalize_text, Cmd.TRIGGERS_APOLOGY))
 
 
 @router.message(F.new_chat_members)
@@ -80,18 +99,15 @@ async def farewell(message: Message):
 
 
 @router.message(F.text)
-async def text_triggers(message: Message):
+async def text_triggers(message: Message, name):
     raw_text = message.text.lower()
 
     msg_normalized = normalize_text(raw_text)
 
-    u_id = message.from_user.id
-    name = db.custom_usernames.get(u_id, message.from_user.first_name)
-
-    for key, action in Cmd.ALL_TRIGGERS.items():
+    for key, action in TRIGGERS.items():
         if key in msg_normalized:
             response = action(name) if callable(action) else action
             return await message.reply(response)
 
-    if any(word in msg_normalized for word in Cmd.TRIGGERS_APOLOGY):
+    if any(word in msg_normalized for word in APOLOGIES):
         return await message.reply(f"Sorry for what, {name}?")
