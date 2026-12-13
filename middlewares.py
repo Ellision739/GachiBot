@@ -6,6 +6,8 @@ from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message, FSInputFile
 
+from config import config
+from handlers.panel import private_message
 from strings.commands import GachiCommands as Cmd
 
 logger = logging.getLogger(__name__)
@@ -16,6 +18,12 @@ class GachiMiddleware(BaseMiddleware):
         if not event.from_user:
             return
         repo = data["repo"]
+        if (
+            event.chat.type == ChatType.PRIVATE
+            and event.from_user.id == event.chat.id == config.admin_id
+        ):
+            if await private_message(event, data["panel"], repo):
+                return
         if event.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
             if event.migrate_to_chat_id or (
                 event.left_chat_member and event.left_chat_member.id == event.bot.id

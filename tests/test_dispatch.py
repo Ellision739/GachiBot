@@ -30,6 +30,19 @@ async def test_dispatch(tmp_path, monkeypatch):
         return [call.args[1] for call in api.await_args_list]
 
     try:
+
+        async def open_panel(uid):
+            api.reset_mock()
+            msg = dict(
+                message_id=7, date=1, chat=dict(id=uid, type="private"), text="гачи управление"
+            )
+            msg["from"] = dict(id=uid, first_name="Owner", is_bot=False)
+            await dp.feed_raw_update(bot, dict(update_id=2, message=msg))
+            return [call.args[1] for call in api.await_args_list]
+
+        assert not any(getattr(m, "reply_markup", None) for m in await open_panel(20))
+        menu = (await open_panel(1))[-1]
+        assert menu.reply_markup.inline_keyboard[0][0].text == "💬 Беседы"
         calls = await send("гачи кик", reply=True)
         assert not any(c.__api_method__ == "banChatMember" for c in calls)
         assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
