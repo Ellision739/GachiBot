@@ -36,6 +36,12 @@ async def test_dispatch(tmp_path):
         assert not await send("гачи помощь")
         await send("гачи помолчи")
         assert not await repo.silent(-1)
+        assert " в " in (await send("гачи шар когда?"))[-1].text
+        assert (await send("sorry"))[-1].text.startswith("Sorry")
+        assert (await send("fuck you"))[-1].text.startswith("Oh")
+        assert (await send("гачи привeт или нет"))[-1].text.startswith("Приветствую")
+        await send("гачи имя Вася или Петя")
+        assert (await repo.user(2)).nickname == "Вася или Петя"
         await send("гачи имя <b>Тест</b>")
         assert (await repo.user(2)).nickname == "<b>Тест</b>"
         assert "&lt;b&gt;" in (await send("гачи секс", reply=True))[-1].text

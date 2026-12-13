@@ -1,77 +1,13 @@
 import random
-import re
 import os
 from aiogram import Router, F, html
 from aiogram.types import Message, FSInputFile
 from services.users import mute_time
-from utils import text_utils
 from strings import phrases
 from services.vk_service import vk_service
 from strings.commands import GachiCommands as Cmd
 
 router = Router()
-
-
-@router.message(F.text.lower().contains(" или "))
-async def choice_handler(message: Message):
-    if Cmd.BALL in message.text.lower():
-        text = message.text.lower().replace("гачи шар", "").strip()
-        options = [opt.strip() for opt in text.split(" или ") if opt.strip()]
-        if len(options) >= 2:
-            chosen = random.choice(options).replace("?", "")
-            await message.reply(random.choice(phrases.CHOICE_PHRASES).format(chosen))
-
-
-@router.message(F.text.lower().contains(Cmd.BALL))
-async def gachi_ball(message: Message):
-    msg = message.text.lower()
-
-    if re.search(r"да\?$", msg):
-        return await message.reply("пизда!")
-    if re.search(r"да$", msg):
-        return await message.reply("пизда")
-
-    triggers = [
-        "почему",
-        "зачем",
-        "как",
-        "где",
-        "кто",
-        "когда",
-        "насколько",
-        "сколько",
-        "хочешь",
-        "поговори",
-        "расскажи",
-        "ты",
-        "что",
-        "какой",
-        "откуда",
-        "чей",
-    ]
-    for tr in triggers:
-        if tr in msg:
-            if tr in ["когда", "насколько", "сколько", "во сколько"]:
-                await message.reply(text_utils.dynamic_response(tr))
-            elif tr == "чей" and random.random() < 0.5:
-                who_list = phrases.SHAR_PHRASES.get("кто", ["какой-то jabroni"])
-                person = random.choice(who_list)
-
-                templates = [
-                    f"Обладатель — {person}",
-                    f"Это принадлежит {person}",
-                    f"Хозяин этого — {person}",
-                    f"Собственность {person}",
-                ]
-                await message.reply(random.choice(templates))
-            else:
-                await message.reply(
-                    random.choice(phrases.SHAR_PHRASES.get(tr, phrases.SHAR_PHRASES[""]))
-                )
-            return
-
-    # Если просто шар
-    await message.reply(random.choice(phrases.SHAR_PHRASES[""]))
 
 
 @router.message(F.text.lower().startswith(Cmd.NAME))

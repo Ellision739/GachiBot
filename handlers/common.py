@@ -58,28 +58,15 @@ async def show_updates(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
+TRANSLATION = str.maketrans("abekmhopctyx", "авекмнорстух")
+
+
 def normalize_text(text: str) -> str:
-    """Заменяет английские омографы на русские аналоги и убирает лишние символы"""
-    replacements = {
-        "a": "а",
-        "b": "в",
-        "e": "е",
-        "k": "к",
-        "m": "м",
-        "h": "н",
-        "o": "о",
-        "p": "р",
-        "c": "с",
-        "t": "т",
-        "y": "у",
-        "x": "х",
-    }
+    return text.lower().translate(TRANSLATION)
 
-    text = text.lower()
-    for eng, rus in replacements.items():
-        text = text.replace(eng, rus)
 
-    return text
+TRIGGERS = {normalize_text(key): value for key, value in Cmd.ALL_TRIGGERS.items()}
+APOLOGIES = tuple(map(normalize_text, Cmd.TRIGGERS_APOLOGY))
 
 
 @router.message(F.new_chat_members)
@@ -101,10 +88,10 @@ async def text_triggers(message: Message, name):
 
     msg_normalized = normalize_text(raw_text)
 
-    for key, action in Cmd.ALL_TRIGGERS.items():
+    for key, action in TRIGGERS.items():
         if key in msg_normalized:
             response = action(name) if callable(action) else action
             return await message.reply(response)
 
-    if any(word in msg_normalized for word in Cmd.TRIGGERS_APOLOGY):
+    if any(word in msg_normalized for word in APOLOGIES):
         return await message.reply(f"Sorry for what, {name}?")
