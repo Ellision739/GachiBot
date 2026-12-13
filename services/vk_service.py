@@ -1,77 +1,69 @@
-import vk_api
-import random
-import logging
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from typing import Optional, Tuple
+import logging
+import random
+
+import requests
+import vk_api
+from vk_api.exceptions import VkApiError
+
 from config import config
 
 logger = logging.getLogger(__name__)
 
 
+class TimedSession(requests.Session):
+    def request(self, *args, **kwargs):
+        kwargs.setdefault("timeout", (5, 15))
+        return super().request(*args, **kwargs)
+
+
 class VkService:
-    # Константы групп
     VIDEO_GROUP = -150683496
     QUOTE_GROUP = -113661329
     FLEX_GROUP = -165104294
 
     def __init__(self):
-        # Инициализация сессии ВК
-        self.vk_session = vk_api.VkApi(token=config.vk_user_token.get_secret_value())
-        self.vk = self.vk_session.get_api()
+        self.http = TimedSession()
+        self.api = vk_api.VkApi(token=config.vk_user_token.get_secret_value(), session=self.http)
+        self.lock = asyncio.Lock()
 
-        # Пул потоков
-        self._executor = ThreadPoolExecutor(max_workers=3)
-
-    def _get_random_quote_sync(self, owner_id: int) -> Tuple[Optional[str], Optional[str]]:
+    async def items(self, method, owner):
         try:
-            # БЛОКИРУЮЩИЙ ЗАПРОС
-            response = self.vk.wall.get(owner_id=owner_id, count=config.vk_post_count)
-            posts = response.get('items', [])
+            async with self.lock:
+                result = await asyncio.to_thread(
+                    self.api.method, method, {"owner_id": owner, "count": config.vk_post_count}
+                )
+        except (VkApiError, requests.RequestException, ValueError) as exc:
+            logger.warning("VK %s: %s", method, type(exc).__name__)
+            return None
+        items = result.get("items") if isinstance(result, dict) else None
+        return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
-            if not posts:
-                return "Стену облизали, постов нет", None
+    async def quote(self):
+        posts = await self.items("wall.get", self.QUOTE_GROUP)
+        if posts is None:
+            return "ВК временно недоступен, buddy.", None
+        random.shuffle(posts)
+        fallback = None
+        for post in posts:
+            text = post.get("text") or ""
+            fallback = fallback or text
+            for att in post.get("attachments") or []:
+                if not isinstance(att, dict) or att.get("type") != "photo":
+                    continue
+                sizes = (att.get("photo") or {}).get("sizes") or []
+                for size in reversed(sizes):
+                    if isinstance(size, dict) and size.get("url"):
+                        return text, size["url"]
+        return fallback or "Стену облизали, постов нет", None
 
-            random.shuffle(posts)
-            for post in posts:
-                text = post.get("text", "")
-                attachments = post.get("attachments", [])
-
-                for att in attachments:
-                    if att['type'] == 'photo':
-                        # Берем фото самого лучшего качества
-                        return text, att['photo']['sizes'][-1]['url']
-
-            return "Цитата без фото", None
-        except Exception as e:
-            logger.error(f"Ошибка ВК (посты): {e}")
-            return f"Ошибка ВК: {e}", None
-
-    def _get_video_content_sync(self, owner_id: int) -> Tuple[None, Optional[str]]:
-        try:
-            response = self.vk.video.get(owner_id=owner_id, count=config.vk_post_count)
-            videos = response.get('items', [])
-
-            if not videos:
-                return None, None
-
-            v = random.choice(videos)
-            video_url = f"https://vk.com/video{v['owner_id']}_{v['id']}"
-            title = v.get('title', 'Gachi Video')
-
-            return None, f"{title}\n{video_url}"
-        except Exception as e:
-            logger.error(f"Ошибка ВК (видео): {e}")
-            return None, None
-
-    async def get_random_quote(self, owner_id: int) -> Tuple[Optional[str], Optional[str]]:
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(self._executor, self._get_random_quote_sync, owner_id)
-
-    async def get_video_content(self, owner_id: int) -> Tuple[None, Optional[str]]:
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(self._executor, self._get_video_content_sync, owner_id)
-
-
-# Создаем один экземпляр сервиса
-vk_service = VkService()
+    async def video(self, owner):
+        videos = await self.items("video.get", owner)
+        if videos is None:
+            return "ВК временно недоступен, buddy."
+        valid = [v for v in videos if "id" in v and "owner_id" in v]
+        if not valid:
+            return None
+        video = random.choice(valid)
+        url = f"https://vk.com/video{video['owner_id']}_{video['id']}"
+        return f"Держи, buddy: {video.get('title', 'Gachi Video')}\n{url}"

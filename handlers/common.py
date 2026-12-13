@@ -6,6 +6,7 @@ import asyncio
 import json
 from pathlib import Path
 from config import config
+from utils.text_utils import chunks
 import random
 
 router = Router()
@@ -39,7 +40,14 @@ async def show_updates(message: Message):
     except (OSError, ValueError):
         current_updates = []
 
-    if not current_updates:
+    if (
+        not isinstance(current_updates, list)
+        or not current_updates
+        or not all(
+            isinstance(item, dict) and {"id", "date", "title", "description"} <= item.keys()
+            for item in current_updates[:5]
+        )
+    ):
         return await message.answer("Пока обновлений не завезли, buddy.")
 
     text = "<b>GachiBot: Журнал обновлений</b>\n\n"
@@ -55,7 +63,13 @@ async def show_updates(message: Message):
         )
 
     text += "♂ Stay tuned for more performance ♂"
-    await message.answer(text, parse_mode="HTML")
+    if len(text.encode("utf-16-le")) <= 8192:
+        return await message.answer(text, parse_mode="HTML")
+    from html import unescape
+
+    plain = text.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
+    for part in chunks(unescape(plain)):
+        await message.answer(part)
 
 
 TRANSLATION = str.maketrans("abekmhopctyx", "авекмнорстух")

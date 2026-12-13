@@ -4,6 +4,7 @@ from aiogram.types import Message
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramAPIError
 from services.users import mute_time
+from utils.text_utils import chunks
 from config import config
 from strings import phrases
 from strings.commands import GachiCommands as Cmd
@@ -82,9 +83,8 @@ async def bug_report(message: Message, bot, profile, name):
     if not bug_text:
         return await message.answer("Опиши баг, buddy! Например: гачи баг не работает флекс")
 
-    await bot.send_message(
-        config.admin_id, f"Новый баг от {name} (ID: {message.from_user.id}):\n{bug_text}"
-    )
+    for part in chunks(f"Новый баг от {name} (ID: {message.from_user.id}):\n{bug_text}"):
+        await bot.send_message(config.admin_id, part)
     await message.answer("Отправлено главному данжен мастеру!")
 
 
