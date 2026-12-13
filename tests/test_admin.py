@@ -2,26 +2,25 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from handlers.admin import can_manage
+from handlers.admin import can_kick
 
 
 @pytest.mark.parametrize(
-    "role,restrict,mute,kick",
+    "role,restrict,kick",
     [
-        ("member", False, False, False),
-        ("administrator", False, True, False),
-        ("administrator", True, True, True),
-        ("creator", False, True, True),
+        ("member", False, False),
+        ("administrator", False, False),
+        ("administrator", True, True),
+        ("creator", False, True),
     ],
 )
-async def test_rights(role, restrict, mute, kick):
+async def test_kick_rights(role, restrict, kick):
     member = SimpleNamespace(status=role, can_restrict_members=restrict)
     chat = SimpleNamespace(type="supergroup", get_member=AsyncMock(return_value=member))
     message = SimpleNamespace(chat=chat, sender_chat=None, from_user=SimpleNamespace(id=2))
-    assert await can_manage(message) == mute
-    assert await can_manage(message, kick=True) == kick
+    assert await can_kick(message) == kick
     message.sender_chat = chat
-    assert not await can_manage(message, kick=True)
+    assert not await can_kick(message)
 
 
 async def test_bot_rejects_own_kick_before_moderation():

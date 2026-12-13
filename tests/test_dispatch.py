@@ -90,6 +90,11 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert "скобк" not in help_text and "Попробуй" not in help_text
         assert "\n\nДля администраторов" in help_text
         assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
+        assert help_text.index("гачи помолчи") < help_text.index("Для администраторов")
+        calls = await send("гачи помолчи")
+        assert [c.__api_method__ for c in calls] == ["sendMessage"]
+        assert await repo.silent(-1)
+        assert not await send("гачи помощь")
         await send("гачи помолчи")
         assert not await repo.silent(-1)
         api.return_value = SimpleNamespace(status="creator")
@@ -125,6 +130,12 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert not await repo.user(3)
         await send("гачи бан", uid=1, reply=True)
         assert (await repo.user(3)).is_slave
+        for silent in (False, True):
+            assert await repo.silent(-1) == silent
+            denied = await send("гачи помолчи", uid=3)
+            assert "не имеет права голоса" in denied[-1].text
+            assert await repo.silent(-1) == silent
+            await send("гачи помолчи", uid=2)
         await send("гачи имя Вася", uid=3)
         assert (await repo.user(3)).is_slave
     finally:

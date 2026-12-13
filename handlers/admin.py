@@ -18,7 +18,7 @@ SELF_KICK = (
 )
 
 
-async def can_manage(message: Message, *, kick=False) -> bool:
+async def can_kick(message: Message) -> bool:
     if (
         message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}
         or message.sender_chat
@@ -30,8 +30,7 @@ async def can_manage(message: Message, *, kick=False) -> bool:
     except TelegramAPIError:
         return False
     return member.status == ChatMemberStatus.CREATOR or (
-        member.status == ChatMemberStatus.ADMINISTRATOR
-        and (not kick or member.can_restrict_members)
+        member.status == ChatMemberStatus.ADMINISTRATOR and member.can_restrict_members
     )
 
 
@@ -39,8 +38,10 @@ async def can_manage(message: Message, *, kick=False) -> bool:
 async def silent_mode(message: Message, repo, profile):
     if message.chat.type == ChatType.PRIVATE:
         return await message.reply("В личке мы с тобой вдвоём, buddy. Тишиной командуй в качалке!")
-    if not await can_manage(message):
-        return await message.reply("Тише, jabroni! Здесь командует админ качалки.")
+    if message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        return
+    if message.sender_chat:
+        return await message.reply("Сними маску, buddy! Напиши от своего имени.")
 
     if profile.is_slave:
         return await message.reply(
@@ -60,7 +61,7 @@ async def kick_handler(message: Message, name):
         return await message.reply(random.choice(SELF_KICK))
     if message.chat.type == ChatType.PRIVATE:
         return await message.reply("Кого тут кикать, buddy? Нас двое, а я остаюсь. Иди в беседу!")
-    if not await can_manage(message, kick=True):
+    if not await can_kick(message):
         return await message.reply("Сначала получи у босса право вышибать из качалки, buddy!")
     if (
         not message.reply_to_message
