@@ -37,6 +37,8 @@ class GachiMiddleware(BaseMiddleware):
             chat = await repo.observe_chat(event.chat.id, event.chat.title)
             if event.left_chat_member:
                 await forget(repo, event.chat.id, event.left_chat_member.id)
+                if event.from_user.id != event.left_chat_member.id or event.from_user.is_bot:
+                    return
             elif not event.sender_chat:
                 await observe(repo, event.chat.id, event.from_user)
             for member in event.new_chat_members or ():
@@ -45,6 +47,12 @@ class GachiMiddleware(BaseMiddleware):
             data["triggers"] = chat.triggers
             if chat.is_silent and (event.text or "").strip().lower() != Cmd.MUTE:
                 return
+
+        # Membership updates have their own greeting and farewell handlers.
+        if event.left_chat_member or event.new_chat_members:
+            return await handler(event, data)
+        if event.from_user.is_bot:
+            return
 
         uid = event.from_user.id
         profile = await repo.user(uid)

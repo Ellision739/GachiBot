@@ -11,6 +11,12 @@ from strings.commands import GachiCommands as Cmd
 
 router = Router()
 
+SELF_KICK = (
+    "Ты кого из качалки выгнать решил, jabroni?! Я тут ♂Boss of this gym♂!",
+    "Меня кикнуть?! Ты, блядь, дверью ошибся. Leather Club двумя кварталами ниже!",
+    "Руки от кнопки убрал, слэйв! Кто тебя страховать будет, Шаман?!",
+)
+
 
 async def can_manage(message: Message, *, kick=False) -> bool:
     if (
@@ -31,8 +37,10 @@ async def can_manage(message: Message, *, kick=False) -> bool:
 
 @router.message(F.text.lower().strip() == Cmd.MUTE)
 async def silent_mode(message: Message, repo, profile):
+    if message.chat.type == ChatType.PRIVATE:
+        return await message.reply("В личке мы с тобой вдвоём, buddy. Тишиной командуй в качалке!")
     if not await can_manage(message):
-        return await message.reply("Только для администраторов беседы.")
+        return await message.reply("Тише, jabroni! Здесь командует админ качалки.")
 
     if profile.is_slave:
         return await message.reply(
@@ -47,8 +55,13 @@ async def silent_mode(message: Message, repo, profile):
 
 @router.message(F.text.lower().strip() == Cmd.KICK)
 async def kick_handler(message: Message, name):
+    target = message.reply_to_message
+    if target and target.from_user and target.from_user.id == message.bot.id:
+        return await message.reply(random.choice(SELF_KICK))
+    if message.chat.type == ChatType.PRIVATE:
+        return await message.reply("Кого тут кикать, buddy? Нас двое, а я остаюсь. Иди в беседу!")
     if not await can_manage(message, kick=True):
-        return await message.reply("Нужны права на удаление участников.")
+        return await message.reply("Сначала получи у босса право вышибать из качалки, buddy!")
     if (
         not message.reply_to_message
         or not message.reply_to_message.from_user

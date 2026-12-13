@@ -16,7 +16,7 @@ async def test_dispatch(tmp_path, monkeypatch):
     engine, sessions = await initialize(tmp_path)
     repo = Repository(sessions)
     dp = create_dispatcher(repo)
-    bot = Bot("1:fake")
+    bot = Bot("100:fake")
     api = bot.session.make_request = AsyncMock()
     api.return_value = SimpleNamespace(status="member")
 
@@ -68,10 +68,38 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert len(sent) == 1 and sent[0].__api_method__ == "copyMessage" and sent[0].chat_id == -1
         await private(1, "/stop")
         assert not any(m.__api_method__ == "copyMessage" for m in await private(1, "hello"))
+        for command in ["гачи помолчи", "гачи кик"]:
+            response = (await private(20, command))[-1]
+            assert "buddy" in response.text
+
+        async def service(actor, target):
+            api.reset_mock()
+            msg = dict(
+                message_id=5, date=1, chat=dict(id=-1, type="supergroup"), left_chat_member=target
+            )
+            msg["from"] = actor
+            await dp.feed_raw_update(bot, dict(update_id=22, message=msg))
+            return [call.args[1] for call in api.await_args_list]
+
+        removed = dict(id=555, first_name="Member", is_bot=False)
+        bot_user = dict(id=bot.id, first_name="Bot", is_bot=True)
+        assert not await service(bot_user, removed)
+        assert not await repo.user(bot.id)
+        assert len(await service(removed, removed)) == 1
+        help_text = (await send("гачи помощь"))[-1].text
+        assert "скобк" not in help_text and "Попробуй" not in help_text
+        assert "\n\nДля администраторов" in help_text
         assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
         await send("гачи помолчи")
         assert not await repo.silent(-1)
         api.return_value = SimpleNamespace(status="creator")
+        calls = await send("гачи кик", reply=True)
+        assert [c.__api_method__ for c in calls] == [
+            "getChatMember",
+            "banChatMember",
+            "unbanChatMember",
+            "sendMessage",
+        ]
         await send("гачи помолчи")
         assert await repo.silent(-1)
         assert not await send("гачи помощь")
