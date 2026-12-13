@@ -8,5 +8,6 @@ router = Router()
 
 
 @router.message(F.text.lower().regexp(rf"^{Cmd.BALL}\b"))
-async def gachi_ball(message: Message):
-    await message.reply(answer(message.text[len(Cmd.BALL) :]))
+async def gachi_ball(message: Message, repo):
+    result = await answer(repo, message.chat.id, message.text[len(Cmd.BALL) :])
+    await message.reply(result)

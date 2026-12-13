@@ -2,10 +2,7 @@ from aiogram import Router, F, html
 from aiogram.types import Message
 from strings.commands import GachiCommands as Cmd
 from strings import phrases
-import asyncio
-import json
-from pathlib import Path
-from config import ROOT, config
+from strings.updates import UPDATES
 from utils.text_utils import chunks
 import random
 
@@ -19,6 +16,8 @@ async def help_cmd(message: Message):
         "Сами скобки писать не нужно.\n\n"
         "Ответы от бота:\n"
         "гачи шар, (вопрос) — ответ на вопрос\n"
+        "Попробуй: стоит ли, можно ли, что будет если, кто из нас, оцени, дай совет, предскажи.\n"
+        "Для выбора напиши варианты через «или».\n"
         "гачи аудио/видео/флекс — гачиконтент\n"
         "гачи цитата — гачицитата\n\n"
         'гачи имя [текст] — бот будет называть тебя так, как в блоке "текст"\n'
@@ -34,28 +33,10 @@ async def help_cmd(message: Message):
 
 @router.message(F.text.lower() == Cmd.UPDATES)
 async def show_updates(message: Message):
-    path = Path(config.data_dir) / "updates.json"
-    if not path.exists():
-        path = ROOT / "strings" / "updates.json"
-    try:
-        current_updates = json.loads(await asyncio.to_thread(path.read_bytes))
-    except (OSError, ValueError):
-        current_updates = []
-
-    if (
-        not isinstance(current_updates, list)
-        or not current_updates
-        or not all(
-            isinstance(item, dict) and {"id", "date", "title", "description"} <= item.keys()
-            for item in current_updates[:5]
-        )
-    ):
-        return await message.answer("Пока обновлений не завезли, buddy.")
-
     text = "<b>GachiBot: Журнал обновлений</b>\n\n"
 
     # Берем последние 5 обновлений для вывода
-    for upd in current_updates[:5]:
+    for upd in UPDATES[:5]:
         upd = {k: html.quote(str(v)) for k, v in upd.items()}
         text += (
             f"Версия <b>{upd['id']}</b> ({upd['date']})\n"

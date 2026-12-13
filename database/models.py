@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, func
+from sqlalchemy import BigInteger, func, Index
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -44,3 +44,19 @@ class Report(Base):
     author_id: Mapped[int] = mapped_column(BigInteger)
     body: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.current_timestamp())
+
+
+class BallHistory(Base):
+    __tablename__ = "ball_history"
+    __table_args__ = (Index("ix_ball_recent", "chat_id", "category", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    category: Mapped[str]
+    fingerprint: Mapped[str]
+
+
+class Participant(Base):
+    __tablename__ = "participants"
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    first_name: Mapped[str]

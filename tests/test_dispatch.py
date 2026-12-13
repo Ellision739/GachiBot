@@ -6,7 +6,7 @@ from aiogram import Bot
 from database.legacy import initialize
 from database.repository import Repository
 from main import create_dispatcher
-from strings.phrases import SHAR_PHRASES
+from strings.ball import POOLS
 
 
 async def test_dispatch(tmp_path, monkeypatch):
@@ -78,8 +78,9 @@ async def test_dispatch(tmp_path, monkeypatch):
         await send("гачи помолчи")
         assert not await repo.silent(-1)
         for question in ("гачи шар, куда", "Гачи шар, куда?", "гачи шар куда пойдём?"):
-            assert (await send(question))[-1].text in SHAR_PHRASES["куда"]
-        assert (await send("гачи шар, откуда?"))[-1].text in SHAR_PHRASES["откуда"]
+            assert (await send(question))[-1].text.split("\n")[-1] in POOLS["куда"]
+        assert (await send("гачи шар, откуда?"))[-1].text.split("\n")[-1] in POOLS["откуда"]
+        assert "Test" in (await send("гачи шар, кто из нас?"))[-1].text
         assert " в " in (await send("гачи шар когда?"))[-1].text
         assert (await send("sorry"))[-1].text.startswith("Sorry")
         assert (await send("fuck you"))[-1].text.startswith("Oh")
