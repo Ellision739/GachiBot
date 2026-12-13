@@ -8,7 +8,10 @@ from database.repository import Repository
 from main import create_dispatcher
 
 
-async def test_dispatch(tmp_path):
+async def test_dispatch(tmp_path, monkeypatch):
+    from config import config
+
+    monkeypatch.setattr(config, "data_dir", tmp_path)
     engine, sessions = await initialize(tmp_path)
     repo = Repository(sessions)
     dp = create_dispatcher(repo)
@@ -28,6 +31,7 @@ async def test_dispatch(tmp_path):
     try:
         calls = await send("гачи кик", reply=True)
         assert not any(c.__api_method__ == "banChatMember" for c in calls)
+        assert "Журнал обновлений" in (await send("гачи обнова"))[0].text
         await send("гачи помолчи")
         assert not await repo.silent(-1)
         api.return_value = SimpleNamespace(status="creator")

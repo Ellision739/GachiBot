@@ -5,7 +5,7 @@ from strings import phrases
 import asyncio
 import json
 from pathlib import Path
-from config import config
+from config import ROOT, config
 from utils.text_utils import chunks
 import random
 
@@ -35,6 +35,8 @@ async def help_cmd(message: Message):
 @router.message(F.text.lower() == Cmd.UPDATES)
 async def show_updates(message: Message):
     path = Path(config.data_dir) / "updates.json"
+    if not path.exists():
+        path = ROOT / "strings" / "updates.json"
     try:
         current_updates = json.loads(await asyncio.to_thread(path.read_bytes))
     except (OSError, ValueError):
