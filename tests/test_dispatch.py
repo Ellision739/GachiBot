@@ -45,6 +45,8 @@ async def test_dispatch(tmp_path):
         await send("гачи имя <b>Тест</b>")
         assert (await repo.user(2)).nickname == "<b>Тест</b>"
         assert "&lt;b&gt;" in (await send("гачи секс", reply=True))[-1].text
+        await send("гачи банан", uid=1, reply=True)
+        assert not await repo.user(3)
         await send("гачи бан", uid=1, reply=True)
         assert (await repo.user(3)).is_slave
         await send("гачи имя Вася", uid=3)

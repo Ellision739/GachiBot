@@ -9,7 +9,7 @@ router = Router()
 
 
 @router.message(F.text.lower().startswith(Cmd.NAME))
-async def set_name_handler(message: Message, users):
+async def set_name_handler(message: Message, users, profile):
     raw_name = message.text[len(Cmd.NAME) :]
     new_name = raw_name.lstrip(" ,.!:").strip()
 
@@ -21,6 +21,10 @@ async def set_name_handler(message: Message, users):
         return await message.answer("Имя слишком длинное, максимум 128 символов.")
     updated = await users.rename(message.from_user.id, new_name)
     mute_until = mute_time(updated)
+    if mute_until and not mute_time(profile):
+        return await message.answer(
+            f"Oh fuck you, буду звать тебя fucking slave. Мут до {mute_until}."
+        )
     if mute_until:
         phrase = random.choice(phrases.SLAVE_NAME_DENIED).format(
             until=mute_until, user_id=message.from_user.id
@@ -28,10 +32,7 @@ async def set_name_handler(message: Message, users):
         await message.reply(phrase)
         return
 
-    if updated.is_slave:
-        await message.answer("Oh fuck you, буду звать тебя fucking slave")
-    else:
-        await message.answer(f"Понял, буду звать тебя {new_name}, buddy!")
+    await message.answer(f"Понял, буду звать тебя {new_name}, buddy!")
 
 
 @router.message(F.text.lower().startswith(Cmd.SEX))

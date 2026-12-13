@@ -45,7 +45,7 @@ async def silent_mode(message: Message, repo, profile):
         await message.answer("Гачибот снова будет радовать работяг!")
 
 
-@router.message(F.text.lower().startswith(Cmd.KICK))
+@router.message(F.text.lower().strip() == Cmd.KICK)
 async def kick_handler(message: Message, name):
     if not await can_manage(message, kick=True):
         return await message.reply("Нужны права на удаление участников.")
@@ -88,7 +88,7 @@ async def bug_report(message: Message, bot, profile, name):
     await message.answer("Отправлено главному данжен мастеру!")
 
 
-@router.message(F.text.lower().startswith(Cmd.BAN))
+@router.message(F.text.lower().strip() == Cmd.BAN)
 async def gachi_ban(message: Message, users):
     if message.from_user.id != config.admin_id:
         return await message.answer("Доступно только главному данжен мастеру")

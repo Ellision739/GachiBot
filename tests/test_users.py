@@ -35,3 +35,12 @@ async def test_moderation(repo):
     async with repo.write() as session:
         (await repo.get_or_create(session, 1)).muted_until = datetime.now() - timedelta(seconds=1)
     assert not (await users.rename(1, "New")).is_slave
+
+
+async def test_prohibited_name_starts_timer_once(repo):
+    users = Users(repo)
+    first = await users.rename(5, "ШаМаН")
+    assert first.is_slave and first.punishment_count == 1 and mute_time(first)
+    second = await users.rename(5, "Buddy")
+    assert second.nickname == SLAVE and second.muted_until == first.muted_until
+    assert second.punishment_count == 1

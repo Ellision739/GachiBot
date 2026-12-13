@@ -15,6 +15,14 @@ def mute_time(user: User | None):
     return None
 
 
+def apply_penalty(user: User):
+    minutes = STAGES[min(user.punishment_count, len(STAGES) - 1)]
+    user.punishment_count += 1
+    user.muted_until = datetime.now() + timedelta(minutes=minutes)
+    user.nickname = SLAVE
+    user.is_slave = True
+
+
 class Users:
     def __init__(self, repo: Repository):
         self.repo = repo
@@ -25,8 +33,11 @@ class Users:
             if mute_time(user):
                 return user
             words = await session.scalars(select(BannedWord.word))
-            user.is_slave = any(word.casefold() in name.casefold() for word in words)
-            user.nickname = SLAVE if user.is_slave else name
+            if any(word.casefold() in name.casefold() for word in words):
+                apply_penalty(user)
+                return user
+            user.is_slave = False
+            user.nickname = name
             user.muted_until = None
             return user
 
@@ -37,9 +48,5 @@ class Users:
                 word = user.nickname.casefold()
                 if not await session.get(BannedWord, word):
                     session.add(BannedWord(word=word))
-            minutes = STAGES[min(user.punishment_count, len(STAGES) - 1)]
-            user.punishment_count += 1
-            user.muted_until = datetime.now() + timedelta(minutes=minutes)
-            user.nickname = SLAVE
-            user.is_slave = True
+            apply_penalty(user)
             return user
