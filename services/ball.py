@@ -24,7 +24,6 @@ ALIASES = {
 KEYS = sorted((set(DYNAMIC) | POOLS.keys() | ALIASES.keys()) - {"", "ты"}, key=len, reverse=True)
 QUESTION = re.compile(r"\b(?:" + "|".join(map(re.escape, KEYS)) + r")\b")
 WEIGHTS = (700, 200, 80, 19, 1)
-BADGES = ("", "🔹 Необычный", "💎 Редкий", "🔥 Легендарный", "♂ Секретный ♂")
 
 
 def parse(question: str):
@@ -58,8 +57,7 @@ def select_line(lines, recent):
     weights = [weight if bucket else 0 for bucket, weight in zip(buckets, WEIGHTS)]
     rank = random.choices(range(len(buckets)), weights=weights, k=1)[0]
     line = random.choice(buckets[rank])
-    badge = BADGES[rank]
-    return fingerprint(line), f"{badge}\n{line}" if badge else line
+    return fingerprint(line), line
 
 
 def choose(category, options, recent, participants):

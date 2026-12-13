@@ -5,7 +5,7 @@ import pytest
 
 from database.legacy import initialize
 from database.repository import Repository
-from services.ball import BADGES, WEIGHTS, answer, choose, fingerprint, parse, select_line, tiers
+from services.ball import WEIGHTS, answer, choose, fingerprint, parse, select_line, tiers
 from strings.ball import POOLS
 
 
@@ -52,8 +52,7 @@ def test_tiers():
         with patch("services.ball.random.choices", return_value=[rank]) as roll:
             _, text = select_line(POOLS["куда"], [])
             assert tuple(roll.call_args.kwargs["weights"]) == WEIGHTS
-            assert text.splitlines()[-1] in bucket
-            assert text.startswith(BADGES[rank])
+            assert text in bucket
     secret = POOLS["куда"][-1]
     with patch("services.ball.random.choices", return_value=[0]) as roll:
         select_line(POOLS["куда"], [fingerprint(secret)])
