@@ -1,17 +1,15 @@
-import asyncio
 import pytest
-from data_manager import db
+
 
 @pytest.mark.asyncio
-async def test_data_manager_flow():
+async def test_data_manager_flow(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from data_manager import GachiDataManager
+
+    storage = GachiDataManager()
     test_user_id = 999
-    db.custom_usernames[test_user_id] = "Test Slave"
+    storage.custom_usernames[test_user_id] = "Test Slave"
 
-    await db.save_data("usernames")
+    await storage.save_data("usernames")
 
-    assert db.custom_usernames[test_user_id] == "Test Slave"
-    print("✅ Тест пройден!")
-
-
-if __name__ == "__main__":
-    asyncio.run(test_data_manager_flow())
+    assert GachiDataManager().custom_usernames[test_user_id] == "Test Slave"
