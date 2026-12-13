@@ -1,15 +1,19 @@
 import pytest
 
+from database.legacy import initialize
+from database.repository import Repository
+from services.users import Users
+
 
 @pytest.mark.asyncio
-async def test_data_manager_flow(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    from data_manager import GachiDataManager
+async def test_data_manager_flow(tmp_path):
+    engine, sessions = await initialize(tmp_path)
+    try:
+        test_user_id = 999
+        storage = Repository(sessions)
 
-    storage = GachiDataManager()
-    test_user_id = 999
-    storage.custom_usernames[test_user_id] = "Test Slave"
+        await Users(storage).rename(test_user_id, "Test Slave")
 
-    await storage.save_data("usernames")
-
-    assert GachiDataManager().custom_usernames[test_user_id] == "Test Slave"
+        assert (await storage.user(test_user_id)).nickname == "Test Slave"
+    finally:
+        await engine.dispose()
