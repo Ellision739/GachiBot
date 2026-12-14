@@ -20,10 +20,11 @@ async def test_dispatch(tmp_path, monkeypatch):
     api = bot.session.make_request = AsyncMock()
     api.return_value = SimpleNamespace(status="member")
 
-    async def send(text, uid=2, reply=False):
+    async def send(text, uid=2, reply=False, **fields):
         api.reset_mock()
         msg = dict(message_id=1, date=1, chat=dict(id=-1, type="supergroup"), text=text)
         msg["from"] = dict(id=uid, first_name="Test", is_bot=False)
+        msg.update(fields)
         if reply:
             msg["reply_to_message"] = {**msg, "from": {**msg["from"], "id": 3}}
         await dp.feed_raw_update(bot, dict(update_id=1, message=msg))
@@ -126,6 +127,23 @@ async def test_dispatch(tmp_path, monkeypatch):
         await send("гачи имя <b>Тест</b>")
         assert (await repo.user(2)).nickname == "<b>Тест</b>"
         assert "&lt;b&gt;" in (await send("гачи секс", reply=True))[-1].text
+        # Telegram may carry an external reply instead of a nested message.
+        origin = {
+            "type": "user",
+            "date": 1,
+            "sender_user": {"id": 45, "first_name": "Вадим", "is_bot": False},
+        }
+        external = await send("гачи секс", external_reply={"origin": origin})
+        assert "id=45" in external[-1].text and "Вадим" in external[-1].text
+        hidden = {"type": "hidden_user", "date": 1, "sender_user_name": "Вадим <B>"}
+        anonymous = await send("гачи секс", external_reply={"origin": hidden})
+        assert "<b>Вадим &lt;B&gt;</b>" in anonymous[-1].text
+        assert "id=45" not in anonymous[-1].text
+        assert "гачи секс Имя" in (await send("гачи секс"))[-1].text
+        await send("Привет", **{"from": origin["sender_user"]})
+        assert "id=45" in (await send("гачи секс вАдИм"))[-1].text
+        await send("Привет", **{"from": dict(origin["sender_user"], id=46)})
+        assert "тёзки" in (await send("гачи секс Вадим"))[-1].text
         report = await send("гачи баг проверка")
         assert report[0].chat_id == config.admin_id and "проверка" in report[0].text
         assert report[-1].chat_id == -1

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text, select, func
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from database.models import Chat, User
+from database.models import Chat, User, Participant
 
 
 class Repository:
@@ -87,3 +87,20 @@ class Repository:
                     )
                 )
             ).one()
+
+    async def participant_by_name(self, cid, name):
+        """Match only unambiguous first names or nicknames in this group."""
+        query = (
+            select(Participant.user_id, Participant.first_name, User.nickname)
+            .outerjoin(User, User.id == Participant.user_id)
+            .where(Participant.chat_id == cid)
+        )
+        async with self.sessions() as session:
+            rows = await session.execute(query)
+            key = name.casefold()
+            matches = [
+                (uid, first)
+                for uid, first, nick in rows
+                if key == first.casefold() or (nick and key == nick.casefold())
+            ]
+        return matches[0] if len(matches) == 1 else None
