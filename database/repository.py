@@ -88,8 +88,8 @@ class Repository:
                 )
             ).one()
 
-    async def participant_by_name(self, cid, name):
-        """Match only unambiguous first names or nicknames in this group."""
+    async def participants_by_name(self, cid, name):
+        """Return matching participants from this group, including namesakes."""
         query = (
             select(Participant.user_id, Participant.first_name, User.nickname)
             .outerjoin(User, User.id == Participant.user_id)
@@ -103,4 +103,4 @@ class Repository:
                 for uid, first, nick in rows
                 if key == first.casefold() or (nick and key == nick.casefold())
             ]
-        return matches[0] if len(matches) == 1 else None
+        return matches

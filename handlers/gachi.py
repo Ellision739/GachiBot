@@ -1,6 +1,9 @@
 import random
+from time import monotonic
 from aiogram import Router, F, html
+from aiogram.fsm.context import FSMContext
 from aiogram.types import (
+    ForceReply,
     Message,
     MessageOriginUser,
     MessageOriginHiddenUser,
@@ -62,27 +65,70 @@ def reply_author(message: Message) -> tuple[int | None, str] | None:
     return None
 
 
-@router.message(F.text.lower().regexp(rf"^{Cmd.SEX}(?:\s|$)"))
-async def sex_handler(message: Message, repo, profile, name):
-    author = reply_author(message)
-    if not author:
-        argument = message.text[len(Cmd.SEX) :].strip()
-        if not argument:
-            return await message.answer(
-                "Не вижу, с кем ты вышел на ринг, buddy. Ответь на сообщение или напиши «гачи секс Имя»."
-            )
-        mention = next(
-            (e.user for e in message.entities or () if e.type == "text_mention" and e.user), None
-        )
-        if mention:
-            author = mention.id, mention.first_name
-        else:
-            author = await repo.participant_by_name(message.chat.id, argument)
-        if not author:
-            return await message.answer(
-                "Нет такого имени или есть тёзки. Ответь на другое сообщение бойца, buddy."
-            )
+async def is_name_reply(message: Message, state: FSMContext) -> bool:
+    text = message.text.strip().lower()
+    if text.startswith("/") or (text.startswith(Cmd.PREFIX) and not text.startswith(Cmd.SEX + " ")):
+        return False
+    reply = message.reply_to_message
+    if not reply or not reply.from_user or reply.from_user.id != message.bot.id:
+        return False
+    pending = (await state.get_data()).get("partner_prompt")
+    return bool(pending and pending[0] == reply.message_id and monotonic() < pending[1])
 
+
+@router.message(F.text, is_name_reply)
+async def complete_partner(message: Message, state: FSMContext, repo, profile, name):
+    await state.update_data(partner_prompt=None)
+    argument = message.text.strip()
+    if argument.lower().startswith(Cmd.SEX + " "):
+        argument = argument[len(Cmd.SEX) :].strip()
+    await named_partner(message, repo, profile, name, argument)
+
+
+@router.message(F.text.lower().regexp(rf"^{Cmd.SEX}(?:\s|$)"))
+async def sex_handler(message: Message, repo, profile, name, state: FSMContext):
+    author = reply_author(message)
+    if author:
+        return await send_pair(message, repo, profile, name, author)
+    argument = message.text[len(Cmd.SEX) :].strip()
+    if argument:
+        return await named_partner(message, repo, profile, name, argument)
+
+    # A thread ID can point to the root, not the person the user replied to.
+    if (
+        message.quote
+        or message.reply_to_message
+        or (message.message_thread_id and not message.is_topic_message)
+    ):
+        prompt = await message.reply(
+            "Telegram не отдал мне исходное сообщение, buddy. Как зовут бойца? Напиши имя в ответ.",
+            reply_markup=ForceReply(selective=True, input_field_placeholder="Имя бойца"),
+        )
+        await state.update_data(partner_prompt=(prompt.message_id, monotonic() + 120))
+        return
+    await message.answer("Ответь на сообщение бойца или напиши «гачи секс Имя».")
+
+
+async def named_partner(message, repo, profile, name, argument):
+    if not 1 <= len(argument) <= 128 or "\n" in argument:
+        return await message.answer("Укажи одно имя до 128 символов, buddy.")
+    mention = next(
+        (e.user for e in message.entities or () if e.type == "text_mention" and e.user), None
+    )
+    if mention:
+        author = mention.id, mention.first_name
+    else:
+        matches = await repo.participants_by_name(message.chat.id, argument)
+        if len(matches) > 1:
+            return await message.answer(
+                "В зале есть тёзки. Ответь на свежее сообщение бойца, buddy."
+            )
+        # An explicit name can be used as plain text, never as a guessed account.
+        author = matches[0] if matches else (None, argument)
+    await send_pair(message, repo, profile, name, author)
+
+
+async def send_pair(message, repo, profile, name, author):
     s_id = message.from_user.id
     t_id, display = author
     partner = await repo.user(t_id) if t_id is not None else None

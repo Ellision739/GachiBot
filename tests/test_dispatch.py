@@ -140,6 +140,30 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert "<b>Вадим &lt;B&gt;</b>" in anonymous[-1].text
         assert "id=45" not in anonymous[-1].text
         assert "гачи секс Имя" in (await send("гачи секс"))[-1].text
+        # Redacted shape of the real supergroup update: thread but no reply metadata.
+        api.return_value = SimpleNamespace(message_id=150)
+        prompt = (await send("гачи секс", message_id=149, message_thread_id=23))[-1]
+        assert prompt.reply_markup.force_reply and prompt.reply_markup.selective
+        prompt_message = dict(
+            message_id=150, date=1, chat=dict(id=-1, type="supergroup"), text=prompt.text
+        )
+        prompt_message["from"] = bot_user
+        assert not await send("Гость", uid=20, reply_to_message=prompt_message)
+        assert not await send("Вадим")
+        assert "качалку" in (await send("гачи помощь", reply_to_message=prompt_message))[-1].text
+        result = (await send("Вадим", reply_to_message=prompt_message))[-1]
+        assert "<b>Вадим</b>" in result.text and result.text.count("tg://user") == 1
+        assert not await send("Вадим", reply_to_message=prompt_message)
+        with monkeypatch.context() as clock:
+            clock.setattr("handlers.gachi.monotonic", lambda: 10)
+            await send("гачи секс", message_thread_id=23)
+            clock.setattr("handlers.gachi.monotonic", lambda: 131)
+            assert not await send("Вадим", reply_to_message=prompt_message)
+        typed = (await send("гачи секс Вадим <B>", message_thread_id=23))[-1]
+        assert "<b>Вадим &lt;B&gt;</b>" in typed.text
+        forum = (await send("гачи секс", is_topic_message=True, message_thread_id=23))[-1]
+        assert "гачи секс Имя" in forum.text
+        api.return_value = SimpleNamespace(status="creator")
         await send("Привет", **{"from": origin["sender_user"]})
         assert "id=45" in (await send("гачи секс вАдИм"))[-1].text
         await send("Привет", **{"from": dict(origin["sender_user"], id=46)})
