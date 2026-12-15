@@ -49,4 +49,7 @@ async def video_cmd(message: Message, vk: VkService):
 
 @router.message(F.text.lower().startswith(Cmd.FLEX))
 async def flex_cmd(message: Message, vk: VkService):
-    await message.answer(await vk.video(vk.FLEX_GROUP) or "Флекс отменяется, раздевалка закрыта.")
+    await message.answer(
+        await vk.video(vk.FLEX_GROUP) or "Флекс отменяется, раздевалка закрыта.",
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
+    )

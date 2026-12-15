@@ -45,7 +45,7 @@ async def test_music(tmp_path, monkeypatch):
 
 
 async def test_video_omits_title_and_link_preview(monkeypatch):
-    from handlers.media import video_cmd
+    from handlers.media import flex_cmd, video_cmd
 
     msg = AsyncMock()
     vk = VkService()
@@ -56,4 +56,28 @@ async def test_video_omits_title_and_link_preview(monkeypatch):
         await video_cmd(msg, vk)
         assert msg.answer.await_args.args == ("Держи, buddy: https://vk.com/video-2_42",)
         assert msg.answer.await_args.kwargs["link_preview_options"].is_disabled
-        assert "Title" in await vk.video(vk.FLEX_GROUP)
+        await flex_cmd(msg, vk)
+        assert msg.answer.await_args.args == ("Держи, buddy: https://vk.com/video-2_42",)
+        assert msg.answer.await_args.kwargs["link_preview_options"].is_disabled
+
+
+async def test_quota_and_cache(monkeypatch):
+    from vk_api.exceptions import VkApiError
+
+    vk = VkService()
+    now = 1
+    monkeypatch.setattr("services.vk_service.monotonic", lambda: now)
+    error = VkApiError("secret")
+    error.code = 2222
+    method = Mock(side_effect=[{"items": [{"text": "quote"}]}, error, {"items": []}])
+    monkeypatch.setattr(vk.api, "method", method)
+    with vk.http:
+        assert await vk.quote() == await vk.quote() == ("quote", None)
+        assert method.call_count == 1
+        now += 901
+        assert await vk.quote() == ("quote", None)
+        assert "Лимит" in await vk.video(vk.FLEX_GROUP)
+        assert method.call_count == 2
+        now += 301
+        assert await vk.video(vk.VIDEO_GROUP) is None
+        assert method.call_count == 3
