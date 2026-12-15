@@ -20,24 +20,20 @@ router = Router()
 @router.message(F.text.lower().startswith(Cmd.NAME))
 async def set_name_handler(message: Message, users, profile):
     raw_name = message.text[len(Cmd.NAME) :]
-    new_name = raw_name.lstrip(" ,.!:").strip()
+    new_name = " ".join(raw_name.lstrip(" ,.!:").split())
 
     if not new_name:
-        await message.answer("Укажи имя, например: гачи имя Работяга")
+        await message.answer("Укажи имя, например: гачи имя Boss of this gym")
         return
 
-    if len(new_name) > 128:
-        return await message.answer("Имя слишком длинное, максимум 128 символов.")
+    if len(new_name.split()) > 50:
+        return await message.answer("Ты имя пишешь или мемуары Dungeon Master’а? Уложись в 50 слов, buddy!")
     updated = await users.rename(message.from_user.id, new_name)
     mute_until = mute_time(updated)
     if mute_until and not mute_time(profile):
-        return await message.answer(
-            f"Oh fuck you, буду звать тебя fucking slave. Мут до {mute_until}."
-        )
+        return await message.answer("Oh fuck you, буду звать тебя fucking slave")
     if mute_until:
-        phrase = random.choice(phrases.SLAVE_NAME_DENIED).format(
-            until=mute_until, user_id=message.from_user.id
-        )
+        phrase = random.choice(phrases.SLAVE_NAME_DENIED).format(until=mute_until)
         await message.reply(phrase)
         return
 
@@ -101,17 +97,17 @@ async def sex_handler(message: Message, repo, profile, name, state: FSMContext):
         or (message.message_thread_id and not message.is_topic_message)
     ):
         prompt = await message.reply(
-            "Telegram не отдал мне исходное сообщение, buddy. Как зовут бойца? Напиши имя в ответ.",
+            "Бля, buddy, потерял мужика в раздевалке! Как его зовут?",
             reply_markup=ForceReply(selective=True, input_field_placeholder="Имя бойца"),
         )
         await state.update_data(partner_prompt=(prompt.message_id, monotonic() + 120))
         return
-    await message.answer("Ответь на сообщение бойца или напиши «гачи секс Имя».")
+    await message.answer("Ответь на сообщение бойца или напиши «гачи секс (имя)».")
 
 
 async def named_partner(message, repo, profile, name, argument):
-    if not 1 <= len(argument) <= 128 or "\n" in argument:
-        return await message.answer("Укажи одно имя до 128 символов, buddy.")
+    if not 1 <= len(argument.split()) <= 50 or "\n" in argument:
+        return await message.answer("Укажи одного бойца, buddy")
     mention = next(
         (e.user for e in message.entities or () if e.type == "text_mention" and e.user), None
     )
@@ -121,7 +117,7 @@ async def named_partner(message, repo, profile, name, argument):
         matches = await repo.participants_by_name(message.chat.id, argument)
         if len(matches) > 1:
             return await message.answer(
-                "В зале есть тёзки. Ответь на свежее сообщение бойца, buddy."
+                "В зале есть несколько таких boy next door. Ответь на свежее сообщение бойца, buddy."
             )
         # An explicit name can be used as plain text, never as a guessed account.
         author = matches[0] if matches else (None, argument)

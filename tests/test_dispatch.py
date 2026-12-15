@@ -89,7 +89,9 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert len(await service(removed, removed)) == 1
         help_text = (await send("гачи помощь"))[-1].text
         assert help_text.startswith("♂ Добро пожаловать в качалку, buddy! ♂\n\nОтветы от бота:")
-        assert "гачи имя [текст]" in help_text and "гачи шар, (вопрос)" in help_text
+        assert "гачи имя (имя)" in help_text and "гачи шар (вопрос)" in help_text
+        assert "Для выбора" not in help_text
+        assert help_text.count("(выделить участника)") == 2
         assert "гачи обнова" not in help_text and "Доступно всем" not in help_text
         assert "скобк" not in help_text and "Попробуй" not in help_text
         assert "\n\nДля администраторов" in help_text
@@ -122,6 +124,10 @@ async def test_dispatch(tmp_path, monkeypatch):
         assert (await send("sorry"))[-1].text.startswith("Sorry")
         assert (await send("fuck you"))[-1].text.startswith("Oh")
         assert (await send("гачи привeт или нет"))[-1].text.startswith("Приветствую")
+        long_name = " ".join(["buddy"] * 50)
+        await send("гачи имя " + long_name)
+        assert "50 слов" in (await send("гачи имя " + long_name + " ещё"))[-1].text
+        assert (await repo.user(2)).nickname == long_name
         await send("гачи имя Вася или Петя")
         assert (await repo.user(2)).nickname == "Вася или Петя"
         await send("гачи имя <b>Тест</b>")
@@ -139,7 +145,7 @@ async def test_dispatch(tmp_path, monkeypatch):
         anonymous = await send("гачи секс", external_reply={"origin": hidden})
         assert "<b>Вадим &lt;B&gt;</b>" in anonymous[-1].text
         assert "id=45" not in anonymous[-1].text
-        assert "гачи секс Имя" in (await send("гачи секс"))[-1].text
+        assert "гачи секс (имя)" in (await send("гачи секс"))[-1].text
         # Redacted shape of the real supergroup update: thread but no reply metadata.
         api.return_value = SimpleNamespace(message_id=150)
         prompt = (await send("гачи секс", message_id=149, message_thread_id=23))[-1]
@@ -162,12 +168,12 @@ async def test_dispatch(tmp_path, monkeypatch):
         typed = (await send("гачи секс Вадим <B>", message_thread_id=23))[-1]
         assert "<b>Вадим &lt;B&gt;</b>" in typed.text
         forum = (await send("гачи секс", is_topic_message=True, message_thread_id=23))[-1]
-        assert "гачи секс Имя" in forum.text
+        assert "гачи секс (имя)" in forum.text
         api.return_value = SimpleNamespace(status="creator")
         await send("Привет", **{"from": origin["sender_user"]})
         assert "id=45" in (await send("гачи секс вАдИм"))[-1].text
         await send("Привет", **{"from": dict(origin["sender_user"], id=46)})
-        assert "тёзки" in (await send("гачи секс Вадим"))[-1].text
+        assert "несколько таких boy next door" in (await send("гачи секс Вадим"))[-1].text
         report = await send("гачи баг проверка")
         assert report[0].chat_id == config.admin_id and "проверка" in report[0].text
         assert report[-1].chat_id == -1

@@ -14,7 +14,7 @@ router = Router()
 SELF_KICK = (
     "Ты кого из качалки выгнать решил, jabroni?! Я тут ♂Boss of this gym♂!",
     "Меня кикнуть?! Ты, блядь, дверью ошибся. Leather Club двумя кварталами ниже!",
-    "Руки от кнопки убрал, слэйв! Кто тебя страховать будет, Шаман?!",
+    "Руки от кнопки убрал, слэйв! Кто тебя теперь страховать будет?!",
 )
 
 
@@ -86,7 +86,6 @@ async def bug_report(message: Message, bot, profile, name):
         phrase = random.choice(phrases.SLAVE_BUG_DENIED).format(
             name=name,
             until=mute_until,
-            user_id=message.from_user.id,
         )
         await message.reply(phrase)
         return
@@ -115,7 +114,5 @@ async def gachi_ban(message: Message, users):
         return await message.answer("Укажи пользователя ответом на его сообщение!")
 
     target_id = message.reply_to_message.from_user.id
-    target = await users.punish(target_id)
-    await message.answer(
-        f"Dungeon Master вынес вердикт: fucking slave! Имя и баг-репорты под замком до {mute_time(target)}."
-    )
+    await users.punish(target_id)
+    await message.answer("Снимай корону, надевай ♂gimp mask♂. Теперь ты fucking slave!")
