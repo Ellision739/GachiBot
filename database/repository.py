@@ -91,16 +91,22 @@ class Repository:
     async def participants_by_name(self, cid, name):
         """Return matching participants from this group, including namesakes."""
         query = (
-            select(Participant.user_id, Participant.first_name, User.nickname)
+            select(Participant.user_id, Participant.first_name, User.nickname, Participant.username)
             .outerjoin(User, User.id == Participant.user_id)
             .where(Participant.chat_id == cid)
         )
         async with self.sessions() as session:
             rows = await session.execute(query)
             key = name.casefold()
+            if key.startswith("@"):
+                return [
+                    (uid, first)
+                    for uid, first, _, handle in rows
+                    if handle and handle.casefold() == key[1:]
+                ]
             matches = [
                 (uid, first)
-                for uid, first, nick in rows
+                for uid, first, nick, _ in rows
                 if key == first.casefold() or (nick and key == nick.casefold())
             ]
         return matches

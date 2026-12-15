@@ -119,7 +119,10 @@ async def test_dispatch(tmp_path, monkeypatch):
         for question in ("гачи шар, куда", "Гачи шар, куда?", "гачи шар куда пойдём?"):
             assert (await send(question))[-1].text.split("\n")[-1] in POOLS["куда"]
         assert (await send("гачи шар, откуда?"))[-1].text.split("\n")[-1] in POOLS["откуда"]
-        assert "Test" in (await send("гачи шар, кто из нас?"))[-1].text
+        assert "других мужиков" in (await send("гачи шар, кто из нас?"))[-1].text
+        await send("Привет", **{"from": dict(id=19, first_name="Bob", username="Buddy", is_bot=False)})
+        assert "@Buddy" in (await send("гачи шар, кто из нас?"))[-1].text
+        assert "id=19" in (await send("гачи секс @bUDDy"))[-1].text
         assert " в " in (await send("гачи шар когда?"))[-1].text
         assert (await send("sorry"))[-1].text.startswith("Sorry")
         assert (await send("fuck you"))[-1].text.startswith("Oh")

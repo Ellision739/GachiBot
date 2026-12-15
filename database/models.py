@@ -60,3 +60,4 @@ class Participant(Base):
     chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     first_name: Mapped[str]
+    username: Mapped[str | None]

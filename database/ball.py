@@ -10,14 +10,16 @@ async def observe(repo, cid, user):
     if user.is_bot:
         return
     record = await repo.lookup(Participant, (cid, user.id))
-    if record and record.first_name == user.first_name:
+    username = getattr(user, "username", None)
+    if record and record.first_name == user.first_name and record.username == username:
         return
     async with repo.write() as session:
         await session.execute(
             insert(Participant)
-            .values(chat_id=cid, user_id=user.id, first_name=user.first_name)
+            .values(chat_id=cid, user_id=user.id, first_name=user.first_name, username=username)
             .on_conflict_do_update(
-                index_elements=["chat_id", "user_id"], set_={"first_name": user.first_name}
+                index_elements=["chat_id", "user_id"],
+                set_={"first_name": user.first_name, "username": username},
             )
         )
 
@@ -30,17 +32,21 @@ async def forget(repo, cid, uid=None):
         await session.execute(query)
 
 
-async def names(session, cid):
+async def names(session, cid, exclude=None, handles_only=False):
     query = (
-        select(func.coalesce(User.nickname, Participant.first_name))
+        select(Participant.username, func.coalesce(User.nickname, Participant.first_name))
         .select_from(Participant)
         .outerjoin(User, User.id == Participant.user_id)
         .where(Participant.chat_id == cid)
     )
-    return list((await session.scalars(query)).all())
+    if exclude is not None:
+        query = query.where(Participant.user_id != exclude)
+    if handles_only:
+        query = query.where(Participant.username.is_not(None))
+    return ["@" + handle if handle else display for handle, display in await session.execute(query)]
 
 
-async def draw(repo, cid, category, choose):
+async def draw(repo, cid, category, choose, *, asker=None, handles_only=False):
     # Read and record under the same SQLite write lock, even for simultaneous questions.
     async with repo.write() as session:
         query = (
@@ -49,7 +55,9 @@ async def draw(repo, cid, category, choose):
             .order_by(BallHistory.id.desc())
         )
         recent = list((await session.scalars(query)).all())
-        participants = await names(session, cid) if category == "кто из нас" else []
+        participants = []
+        if handles_only or category == "кто из нас":
+            participants = await names(session, cid, asker, handles_only)
         fingerprint, text = choose([r.fingerprint for r in recent], participants)
         for old in recent[WINDOW - 1 :]:
             await session.delete(old)

@@ -52,8 +52,14 @@ def tiers(lines):
     return (lines[:-10], lines[-10:-6], lines[-6:-3], lines[-3:-1], lines[-1:])
 
 
-def select_line(lines, recent):
-    buckets = [[line for line in tier if fingerprint(line) not in recent] for tier in tiers(lines)]
+def select_line(lines, recent, *, allow_name=True):
+    buckets = [
+        [
+            line for line in tier
+            if (allow_name or "{name}" not in line) and fingerprint(line) not in recent
+        ]
+        for tier in tiers(lines)
+    ]
     weights = [weight if bucket else 0 for bucket, weight in zip(buckets, WEIGHTS)]
     rank = random.choices(range(len(buckets)), weights=weights, k=1)[0]
     line = random.choice(buckets[rank])
@@ -71,13 +77,22 @@ def choose(category, options, recent, participants):
     if category == "да" and fingerprint("да") not in recent:
         return fingerprint("да"), options[0]
     if category == "кто из нас" and not participants:
-        return fingerprint("private"), "Спроси в беседе, buddy. Здесь только ты да я."
-    key, text = select_line(POOLS.get(category, POOLS[""]), recent)
-    if category == "кто из нас":
+        return fingerprint("private"), "В беседе пока не вижу других мужиков, buddy. Кого мне выбирать?"
+    key, text = select_line(POOLS.get(category, POOLS[""]), recent, allow_name=bool(participants))
+    if "{name}" in text:
         text = text.format(name=random.choice(participants))
     return key, text
 
 
-async def answer(repo, chat_id: int, question: str):
+PERSONALIZED = {
+    key for key, lines in POOLS.items()
+    if key != "кто из нас" and any("{name}" in line for line in lines)
+}
+
+
+async def answer(repo, chat_id: int, question: str, *, asker=None):
     category, options = parse(question)
-    return await draw(repo, chat_id, category, partial(choose, category, options))
+    return await draw(
+        repo, chat_id, category, partial(choose, category, options),
+        asker=asker, handles_only=category in PERSONALIZED,
+    )
