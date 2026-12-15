@@ -24,7 +24,7 @@ class GachiCommands:
     # Триггеры
     TRIGGERS_APOLOGY = ["извин", "прости", "sorry", "сори", "сорян"]
     TRIGGER_HELLO = {"гачи привет": lambda name: f"Приветствую, {name}!"}
-    TRIGGER_MASTER = {"хозяин шамана": "Хозяин тут один — Билли Херрингтон."}
+    TRIGGER_MASTER = {"хозяин шамана": "У Шамана только один хозяин - это Билли Херрингтон"}
     TRIGGERS_ANGRY = {
         "сос": lambda name: f"Сам соси, {name}",
         "ебать ты": lambda name: f"Нет, ебать ты, {name}!",
