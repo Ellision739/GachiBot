@@ -120,13 +120,20 @@ async def test_dispatch(tmp_path, monkeypatch):
             assert (await send(question))[-1].text.split("\n")[-1] in POOLS["куда"]
         assert (await send("гачи шар, откуда?"))[-1].text.split("\n")[-1] in POOLS["откуда"]
         assert "других мужиков" in (await send("гачи шар, кто из нас?"))[-1].text
-        await send("Привет", **{"from": dict(id=19, first_name="Bob", username="Buddy", is_bot=False)})
+        await send(
+            "Привет", **{"from": dict(id=19, first_name="Bob", username="Buddy", is_bot=False)}
+        )
         assert "@Buddy" in (await send("гачи шар, кто из нас?"))[-1].text
         assert "id=19" in (await send("гачи секс @bUDDy"))[-1].text
         assert " в " in (await send("гачи шар когда?"))[-1].text
         assert (await send("sorry"))[-1].text.startswith("Sorry")
         assert (await send("fuck you"))[-1].text.startswith("Oh")
         assert (await send("гачи привeт или нет"))[-1].text.startswith("Приветствую")
+        huge = "😀" * 1900
+        assert (await send("гачи имя " + huge))[-1].text.endswith("…, buddy!")
+        assert (await repo.user(2)).nickname == huge
+        pair = (await send("гачи секс " + huge))[-1].text
+        assert len(pair.encode("utf-16-le")) <= 8192
         long_name = " ".join(["buddy"] * 50)
         await send("гачи имя " + long_name)
         assert "50 слов" in (await send("гачи имя " + long_name + " ещё"))[-1].text

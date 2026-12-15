@@ -10,6 +10,7 @@ from config import config
 from database.ball import observe, forget
 from handlers.dialog import relay
 from handlers.panel import private_message
+from utils.text_utils import display_name
 from strings.commands import GachiCommands as Cmd
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ class GachiMiddleware(BaseMiddleware):
                 await self.welcome(event)
             profile = await repo.user(uid)
         data["profile"] = profile
-        data["name"] = profile.nickname or event.from_user.first_name
+        data["name"] = display_name(profile.nickname or event.from_user.first_name)
         return await handler(event, data)
 
     @staticmethod

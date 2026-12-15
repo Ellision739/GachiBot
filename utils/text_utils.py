@@ -25,6 +25,13 @@ def dynamic_response(trigger, *, allowed=lambda value: True):
     return next(value for n in random.sample(values, 6) if allowed(value := render(n)))
 
 
+def display_name(name: str) -> str:
+    """Reserve room for two names and the reply in a Telegram message."""
+    if len(name.encode("utf-16-le")) <= 3600:
+        return name
+    return name.encode("utf-16-le")[:3598].decode("utf-16-le", errors="ignore") + "…"
+
+
 def chunks(text: str):
     """Split plain text without cutting surrogate pairs."""
     start = units = 0

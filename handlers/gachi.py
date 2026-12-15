@@ -12,6 +12,7 @@ from aiogram.types import (
 )
 from services.users import mute_time
 from strings import phrases
+from utils.text_utils import display_name
 from strings.commands import GachiCommands as Cmd
 
 router = Router()
@@ -27,7 +28,9 @@ async def set_name_handler(message: Message, users, profile):
         return
 
     if len(new_name.split()) > 50:
-        return await message.answer("Ты имя пишешь или мемуары Dungeon Master’а? Уложись в 50 слов, buddy!")
+        return await message.answer(
+            "Ты имя пишешь или мемуары Dungeon Master’а? Уложись в 50 слов, buddy!"
+        )
     updated = await users.rename(message.from_user.id, new_name)
     mute_until = mute_time(updated)
     if mute_until and not mute_time(profile):
@@ -37,7 +40,7 @@ async def set_name_handler(message: Message, users, profile):
         await message.reply(phrase)
         return
 
-    await message.answer(f"Понял, буду звать тебя {new_name}, buddy!")
+    await message.answer(f"Понял, буду звать тебя {display_name(new_name)}, buddy!")
 
 
 def reply_author(message: Message) -> tuple[int | None, str] | None:
@@ -128,7 +131,7 @@ async def send_pair(message, repo, profile, name, author):
     s_id = message.from_user.id
     t_id, display = author
     partner = await repo.user(t_id) if t_id is not None else None
-    t_name = html.quote(partner.nickname if partner and partner.nickname else display)
+    t_name = html.quote(display_name(partner.nickname if partner and partner.nickname else display))
     if profile.is_slave:
         phrase = random.choice(phrases.SLAVE_SEX_FAILED).format(target=f"<b>{t_name}</b>")
         return await message.reply(phrase, parse_mode="HTML")

@@ -6,7 +6,7 @@ from functools import partial
 from database.ball import draw
 from strings.ball import POOLS
 from strings.phrases import CHOICE_PHRASES
-from utils.text_utils import dynamic_response
+from utils.text_utils import display_name, dynamic_response
 
 DYNAMIC = ("во сколько", "когда", "насколько", "сколько")
 ALIASES = {
@@ -53,7 +53,8 @@ def tiers(lines):
 def select_line(lines, recent, *, allow_name=True):
     buckets = [
         [
-            line for line in tier
+            line
+            for line in tier
             if (allow_name or "{name}" not in line) and fingerprint(line) not in recent
         ]
         for tier in tiers(lines)
@@ -73,15 +74,18 @@ def choose(category, options, recent, participants):
         result = dynamic_response(category, allowed=lambda text: fingerprint(text) not in recent)
         return fingerprint(result), result
     if category == "кто из нас" and not participants:
-        return fingerprint("private"), "В беседе пока не вижу других мужиков, buddy. Кого мне выбирать?"
+        return fingerprint(
+            "private"
+        ), "В беседе пока не вижу других мужиков, buddy. Кого мне выбирать?"
     key, text = select_line(POOLS.get(category, POOLS[""]), recent, allow_name=bool(participants))
     if "{name}" in text:
-        text = text.format(name=random.choice(participants))
+        text = text.format(name=display_name(random.choice(participants)))
     return key, text
 
 
 PERSONALIZED = {
-    key for key, lines in POOLS.items()
+    key
+    for key, lines in POOLS.items()
     if key != "кто из нас" and any("{name}" in line for line in lines)
 }
 
@@ -89,6 +93,10 @@ PERSONALIZED = {
 async def answer(repo, chat_id: int, question: str, *, asker=None):
     category, options = parse(question)
     return await draw(
-        repo, chat_id, category, partial(choose, category, options),
-        asker=asker, handles_only=category in PERSONALIZED,
+        repo,
+        chat_id,
+        category,
+        partial(choose, category, options),
+        asker=asker,
+        handles_only=category in PERSONALIZED,
     )
