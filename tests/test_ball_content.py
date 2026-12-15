@@ -11,5 +11,8 @@ def test_catalog():
     for key, lines in POOLS.items():
         for line in lines:
             assert line.strip() and len(line) < 1000
-            assert ("{name}" in line) == (key == "кто из нас")
+            if key == "кто из нас":
+                assert "{name}" in line
+            if key in {"", "стоит ли", "можно ли"}:
+                assert line.split()[0].rstrip(",.!") in {"Да", "Нет"}
             line.format(name="Test")

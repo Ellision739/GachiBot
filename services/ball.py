@@ -34,8 +34,6 @@ def parse(question: str):
     if len(options) >= 2:
         return "или", options
     text = re.sub(r"\s*,\s*", ", ", question.lower())
-    if re.search(r"\bда\??$", text):
-        return "да", ("пизда!" if text.endswith("?") else "пизда",)
     match = QUESTION.search(text)
     if match:
         key = match.group()
@@ -74,8 +72,6 @@ def choose(category, options, recent, participants):
     if category in DYNAMIC:
         result = dynamic_response(category, allowed=lambda text: fingerprint(text) not in recent)
         return fingerprint(result), result
-    if category == "да" and fingerprint("да") not in recent:
-        return fingerprint("да"), options[0]
     if category == "кто из нас" and not participants:
         return fingerprint("private"), "В беседе пока не вижу других мужиков, buddy. Кого мне выбирать?"
     key, text = select_line(POOLS.get(category, POOLS[""]), recent, allow_name=bool(participants))

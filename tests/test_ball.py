@@ -41,7 +41,7 @@ def test_special_answers():
 
     assert " в " in ask("когда?")
     assert " в " in ask("во сколько?")
-    assert ask("да?") == "пизда!"
+    assert ask("да?") in POOLS[""]
     assert "Чай" in ask("Чай или Чай?")
     assert "беседе" in ask("кто из нас?")
 
@@ -90,3 +90,17 @@ def test_special_categories_rotate(question):
         token, _ = choose(*parse(question), recent, [])
         assert token not in recent
         recent = [token, *recent[:4]]
+
+
+def test_personalized_answers_and_solo_fallback():
+    for key, lines in POOLS.items():
+        if key == "кто из нас":
+            continue
+        assert sum("{name}" not in line for line in lines) > 5
+        recent = []
+        for _ in range(12):
+            token, text = choose(key, (), recent, [])
+            assert "{name}" not in text and token not in recent
+            recent = [token, *recent[:4]]
+    with patch("services.ball.select_line", return_value=("id", "Это {name}")):
+        assert choose("кто", (), [], ["@Buddy"]) == ("id", "Это @Buddy")
